@@ -1,0 +1,988 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+  :root {
+    --azul: #1f4e78; --fondo: #f4f6f9; --tarjeta: #ffffff; --texto: #1d2733; --suave: #66727f;
+    --borde: #dde3ea; --verde: #1e7d4f; --ambar: #9a5b00; --rojo: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--fondo); color: var(--texto); }
+  header { background: var(--azul); color: #fff; padding: 16px; }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 4px 0 0; font-size: 13px; opacity: .85; }
+  main { padding: 16px; max-width: 640px; margin: 0 auto; }
+  label { display: block; font-size: 12px; color: var(--suave); margin: 8px 0 2px; }
+  input, select { width: 100%; padding: 10px; font-size: 16px; border: 1px solid var(--borde); border-radius: 8px; background: #fff; color: var(--texto); }
+  input[readonly] { background: var(--fondo); }
+  .boton { display: block; width: 100%; padding: 16px; margin: 0 0 12px; border: 0; border-radius: 12px; font-size: 17px; font-weight: 600; text-align: center; cursor: pointer; }
+  .primario { background: var(--azul); color: #fff; }
+  .secundario { background: #fff; color: var(--azul); border: 2px solid var(--azul); }
+  .texto-rojo { background: transparent; color: var(--rojo); }
+  .oculto { display: none !important; }
+  .tarjeta { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .tarjeta.excluida { opacity: .45; }
+  .tarjeta h2 { margin: 0; font-size: 17px; }
+  .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .cabeza { display: flex; align-items: center; gap: 10px; }
+  .cabeza input[type=checkbox] { width: 22px; height: 22px; flex: none; }
+  .etiquetas { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .etiqueta { font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 99px; }
+  .e-dup { background: #fff1db; color: var(--ambar); }
+  .e-clas { background: #fde8e7; color: var(--rojo); }
+  .e-cb { background: #e3f4ea; color: var(--verde); }
+  .destinatario { font-size: 14px; margin-top: 2px; }
+  .pie { position: sticky; bottom: 0; background: var(--fondo); padding: 12px 0 4px; border-top: 1px solid var(--borde); }
+  .totales { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; gap: 8px; }
+  .mensaje { padding: 12px; border-radius: 10px; margin-bottom: 12px; font-size: 15px; line-height: 1.4; }
+  .m-error { background: #fde8e7; color: var(--rojo); }
+  .m-ok { background: #e3f4ea; color: var(--verde); }
+  .m-aviso { background: #fff1db; color: var(--ambar); }
+  .cargando { text-align: center; padding: 48px 0; color: var(--suave); }
+  .giro { width: 40px; height: 40px; border: 4px solid var(--borde); border-top-color: var(--azul); border-radius: 50%; margin: 0 auto 16px; animation: giro 1s linear infinite; }
+  @keyframes giro { to { transform: rotate(360deg); } }
+  details { margin: 12px 0; }
+  summary { cursor: pointer; color: var(--suave); padding: 6px 0; }
+  .excluido { font-size: 14px; padding: 8px 0; border-bottom: 1px solid var(--borde); }
+  .excluido span { color: var(--suave); }
+  .fila-modelo { display: flex; align-items: center; gap: 8px; }
+  .fila-modelo select { flex: 1; min-width: 0; }
+  .punto { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--borde); }
+  .punto.disponible { background: var(--verde); }
+  .punto.ocupado { background: var(--rojo); }
+  .punto.no-disponible { background: #9aa5b1; }
+  .refrescar { flex: none; width: 44px; padding: 8px; font-size: 18px; border: 1px solid var(--borde); border-radius: 8px; background: #fff; color: var(--azul); cursor: pointer; }
+  .nota { font-size: 13px; color: var(--suave); margin-top: 6px; }
+  textarea { width: 100%; min-height: 72px; padding: 10px; font: inherit; font-size: 16px; border: 1px solid var(--borde); border-radius: 8px; color: var(--texto); resize: vertical; }
+  .pestanas { display: flex; background: var(--azul); padding: 0 8px; position: sticky; top: 0; z-index: 2; }
+  .pestana { flex: 1; padding: 12px 8px; border: 0; border-bottom: 3px solid transparent; background: none; color: #fff; opacity: .7; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .pestana.activa { opacity: 1; border-bottom-color: #fff; }
+  .grupo { font-size: 13px; font-weight: 700; color: var(--suave); text-transform: uppercase; letter-spacing: .03em; margin: 18px 0 8px; }
+  .concepto .cabeza strong { flex: 1; min-width: 0; }
+  .usos { font-size: 12px; color: var(--suave); white-space: nowrap; }
+  .editar { flex: none; padding: 6px 12px; font-size: 14px; border: 1px solid var(--borde); border-radius: 8px; background: #fff; color: var(--azul); cursor: pointer; }
+  .eliminar { border-top: 1px solid var(--borde); margin-top: 16px; padding-top: 8px; }
+  .nuevo-concepto { border: 1px dashed var(--azul); border-radius: 8px; padding: 10px; margin-top: 8px; background: #f7faff; }
+  .nuevo-concepto .boton { padding: 10px; font-size: 15px; margin: 0; }
+  .cifra strong { display: block; font-size: 20px; margin-top: 4px; }
+  .cifra .nota { margin-top: 0; }
+  details.categoria { padding: 0; }
+  details.categoria summary { list-style: none; padding: 12px; color: var(--texto); }
+  details.categoria summary::-webkit-details-marker { display: none; }
+  .fila-cat { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .fila-cat span { font-size: 14px; color: var(--suave); white-space: nowrap; }
+  .barra { height: 10px; background: var(--fondo); border-radius: 99px; margin: 8px 0 4px; overflow: hidden; }
+  .relleno { height: 100%; border-radius: 99px; background: var(--verde); }
+  .relleno.alerta { background: #d98a00; }
+  .relleno.excedido { background: var(--rojo); }
+  .lineas { padding: 0 12px 12px; }
+  .linea { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; padding: 6px 0; border-top: 1px solid var(--borde); }
+  .linea span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .linea span:last-child { white-space: nowrap; }
+  details.detalle > summary { list-style: none; cursor: pointer; }
+  details.detalle > summary::-webkit-details-marker { display: none; }
+  details.detalle > summary .flecha { display: inline-block; margin-left: 6px; color: var(--suave); transition: transform .15s; }
+  details.detalle[open] > summary .flecha { transform: rotate(90deg); }
+  .gasto { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 6px 0 6px 12px; border-top: 1px dashed var(--borde); }
+  .gasto > span:first-child { min-width: 0; }
+  .gasto > span:last-child { white-space: nowrap; }
+  .m-aviso details.detalle { margin: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Escáner de gastos</h1>
+  <p>Facturas en foto · Extractos en PDF</p>
+</header>
+<nav class="pestanas">
+  <button class="pestana" id="tabResumen">📊 Resumen</button>
+  <button class="pestana activa" id="tabEscanear">📷 Escanear</button>
+  <button class="pestana" id="tabConceptos">🏷️ Conceptos</button>
+</nav>
+
+<main>
+  <div id="mensaje"></div>
+
+  <section id="inicio">
+    <div class="tarjeta">
+      <label for="modelo">Modelo de IA</label>
+      <div class="fila-modelo">
+        <span id="punto" class="punto"></span>
+        <select id="modelo"><option value="auto">⚡ Automático</option></select>
+        <button id="refrescar" class="refrescar" aria-label="Revisar de nuevo">↻</button>
+      </div>
+      <div id="estadoModelo" class="nota"></div>
+    </div>
+    <label class="boton primario" for="camara">📷 Tomar foto de factura</label>
+    <input id="camara" class="oculto" type="file" accept="image/*" capture="environment">
+    <label class="boton secundario" for="archivo">📄 Subir PDF o imagen</label>
+    <input id="archivo" class="oculto" type="file" accept="image/*,application/pdf">
+    <button class="boton secundario" id="pegar">📋 Pegar captura</button>
+    <button class="boton secundario" id="mAbrir">✍️ Registrar gasto sin factura</button>
+    <div class="nota" style="text-align:center">En el computador también puedes pegar una captura con Ctrl+V o arrastrar aquí una imagen o un PDF.</div>
+    <button class="boton texto-rojo oculto" id="abrirConexion" style="color:var(--suave);font-size:14px">⚙️ Conexión con tu hoja</button>
+  </section>
+
+  <section id="conectar" class="oculto">
+    <div class="tarjeta">
+      <h2>Conectar con tu hoja</h2>
+      <p class="nota">Pega los datos que te dio Apps Script. Se guardan solo en este dispositivo.</p>
+      <label for="cUrl">URL del servicio (termina en /exec)</label>
+      <input id="cUrl" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
+      <label for="cClave">Clave</label>
+      <input id="cClave" type="password" autocomplete="off">
+      <div class="dos" style="margin-top:14px">
+        <button class="boton primario" id="cProbar">Conectar</button>
+        <button class="boton secundario oculto" id="cListo">Cancelar</button>
+      </div>
+      <div id="cEnlace" class="oculto">
+        <label for="cEnlaceTexto">Enlace para conectar otro dispositivo</label>
+        <input id="cEnlaceTexto" readonly>
+        <button class="boton secundario" id="cCopiar" style="margin-top:8px">Copiar enlace</button>
+        <p class="nota">Ábrelo en tu celular y quedará conectado. Lleva tu clave: envíatelo solo a ti.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="manual" class="oculto">
+    <div class="tarjeta">
+      <h2>Gasto sin factura</h2>
+      <div class="dos">
+        <div><label for="mFecha">Fecha</label><input id="mFecha" type="date"></div>
+        <div><label for="mValor">Valor</label><input id="mValor" type="number" inputmode="numeric" min="0" placeholder="0"></div>
+      </div>
+      <label for="mComercio">Dónde o a quién</label>
+      <input id="mComercio" placeholder="Ej.: tienda de don Pedro, taxi, Juan">
+      <label for="mDescripcion">Qué compraste</label>
+      <input id="mDescripcion" placeholder="Ej.: leche y huevos">
+      <label for="mMedio">Medio de pago</label>
+      <input id="mMedio" list="mediosPago" placeholder="Efectivo, Nequi, RappiPay…">
+      <datalist id="mediosPago">
+        <option value="Efectivo"><option value="Bancolombia"><option value="Nequi">
+        <option value="RappiPay"><option value="Dale"><option value="Tarjeta débito">
+      </datalist>
+      <label for="mConcepto">Concepto</label>
+      <select id="mConcepto"></select>
+      <div id="mNuevo"></div>
+      <div id="mCajaNota" class="oculto">
+        <label for="mNota">¿Qué es?</label>
+        <input id="mNota" placeholder="Ej.: regalo cumpleaños, papelería…">
+      </div>
+      <div class="dos" style="margin-top:14px">
+        <button class="boton primario" id="mGuardar">Guardar gasto</button>
+        <button class="boton secundario" id="mCancelar">Cancelar</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="cargando" class="cargando oculto">
+    <div class="giro"></div>
+    <p id="textoCargando"></p>
+  </section>
+
+  <section id="revision" class="oculto">
+    <div class="tarjeta">
+      <h2 id="entidad"></h2>
+      <div class="dos">
+        <div><label>Fuente</label><input id="fuente" readonly></div>
+        <div><label>Medio de pago</label><input id="medioPago"></div>
+      </div>
+      <div id="campoFecha"><label>Fecha de la factura</label><input id="fechaDoc" type="date"></div>
+      <div id="modeloUsado" class="nota"></div>
+    </div>
+
+    <div id="items"></div>
+
+    <details id="cajaExcluidos">
+      <summary id="tituloExcluidos"></summary>
+      <div id="excluidos"></div>
+    </details>
+
+    <div class="pie">
+      <div class="totales"><span id="conteo"></span><strong id="total"></strong></div>
+      <button class="boton primario" id="guardar">Guardar en mi tablero</button>
+      <button class="boton texto-rojo" id="descartar">Descartar documento</button>
+    </div>
+  </section>
+
+  <section id="resumen" class="oculto">
+    <div class="tarjeta">
+      <label for="rPeriodo">Periodo de nómina</label>
+      <div class="fila-modelo">
+        <select id="rPeriodo"></select>
+        <button id="rRecargar" class="refrescar" aria-label="Actualizar">↻</button>
+      </div>
+      <div id="rFechas" class="nota"></div>
+    </div>
+    <div class="dos">
+      <div class="tarjeta cifra"><div class="nota">Neto menos salidas</div><strong id="rDisponible"></strong></div>
+      <div class="tarjeta cifra"><div class="nota">Ingreso a repartir</div><strong id="rIngreso"></strong></div>
+    </div>
+    <div id="rCategorias"></div>
+    <div id="rSinClasificar"></div>
+    <h3 class="grupo">Últimos gastos del periodo</h3>
+    <div id="rUltimos" class="tarjeta"></div>
+    <a id="rHoja" class="boton secundario" target="_blank" rel="noopener">Abrir en Google Sheets</a>
+  </section>
+
+  <section id="conceptos" class="oculto">
+    <button class="boton primario" id="nuevoConcepto">＋ Nuevo concepto</button>
+
+    <div id="formConcepto" class="tarjeta oculto">
+      <h2 id="tituloForm"></h2>
+      <label for="fNombre">Nombre</label>
+      <input id="fNombre" maxlength="60" placeholder="Ej.: Mascota">
+      <label for="fCategoria">Categoría (regla 20/20/30/30)</label>
+      <select id="fCategoria"></select>
+      <label for="fIncluye">Qué incluye</label>
+      <textarea id="fIncluye" placeholder="Ej.: comida, veterinario y medicamentos de Eduardo"></textarea>
+      <div class="nota">La IA lee este texto para decidir qué gastos van en este concepto: entre más claro, mejor clasifica.</div>
+      <div class="dos" style="margin-top:14px">
+        <button class="boton primario" id="fGuardar">Guardar</button>
+        <button class="boton secundario" id="fCancelar">Cancelar</button>
+      </div>
+      <div id="cajaEliminar" class="eliminar oculto">
+        <label for="fReemplazo" id="textoEliminar"></label>
+        <select id="fReemplazo"></select>
+        <button class="boton texto-rojo" id="fEliminar">Eliminar concepto</button>
+      </div>
+    </div>
+
+    <div id="listaConceptos"></div>
+  </section>
+</main>
+
+<script>
+  const $ = id => document.getElementById(id);
+  let propuesta = null;
+
+  const pesos = n => '$' + Math.round(n || 0).toLocaleString('es-CO');
+  const escapar = t => String(t == null ? '' : t).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const textoError = e => (e && e.message) ? e.message : String(e);
+
+  // Dentro de Apps Script existe google.script.run; en la app instalable (GitHub Pages) no.
+  const EN_APPS_SCRIPT = !!(window.google && google.script && google.script.run);
+  const LLAVE_CONEXION = 'escanerGastos.conexion';
+
+  function llamar(funcion, ...args) {
+    if (EN_APPS_SCRIPT) {
+      return new Promise((ok, falla) =>
+        google.script.run.withSuccessHandler(ok).withFailureHandler(falla)[funcion](...args));
+    }
+    const conexion = leerConexion();
+    if (!conexion) return Promise.reject(new Error('Falta conectar la app con tu hoja (⚙️ Conexión).'));
+    return llamarServicio(conexion, funcion, args);
+  }
+
+  /** Texto plano a propósito: así el navegador no pide permisos extra (CORS) a Google. */
+  async function llamarServicio(conexion, funcion, args) {
+    let respuesta;
+    try {
+      respuesta = await fetch(conexion.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ clave: conexion.clave, accion: funcion, args }),
+      });
+    } catch (e) {
+      throw new Error('No hay conexión con tu hoja. Revisa el internet e intenta de nuevo.');
+    }
+    let datos;
+    try {
+      datos = await respuesta.json();
+    } catch (e) {
+      throw new Error('El servicio no respondió como se esperaba. Revisa la URL en ⚙️ Conexión.');
+    }
+    if (!datos.ok) throw new Error(datos.error || 'Error en el servicio.');
+    return datos.resultado;
+  }
+
+  function leerConexion() {
+    try { return JSON.parse(localStorage.getItem(LLAVE_CONEXION)) || null; } catch (e) { return null; }
+  }
+
+  function guardarConexion(conexion) {
+    try { localStorage.setItem(LLAVE_CONEXION, JSON.stringify(conexion)); } catch (e) { /* modo privado: solo esta sesión */ }
+  }
+
+  function mostrar(seccion, texto) {
+    ['inicio', 'cargando', 'revision', 'conceptos', 'resumen', 'manual', 'conectar'].forEach(s => $(s).classList.toggle('oculto', s !== seccion));
+    if (texto) $('textoCargando').textContent = texto;
+  }
+
+  function mensaje(texto, tipo) {
+    $('mensaje').innerHTML = texto ? '<div class="mensaje m-' + tipo + '">' + escapar(texto) + '</div>' : '';
+  }
+
+  /** Las fotos se reducen a 2000 px para que suban rápido; los PDF van tal cual. */
+  function leerArchivo(file) {
+    return new Promise((ok, falla) => {
+      if (file.type === 'application/pdf') {
+        const lector = new FileReader();
+        lector.onload = () => ok({ base64: lector.result.split(',')[1], mimeType: file.type, nombre: file.name });
+        lector.onerror = () => falla(new Error('No se pudo leer el PDF.'));
+        lector.readAsDataURL(file);
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const escala = Math.min(1, 2000 / Math.max(img.width, img.height));
+        const lienzo = document.createElement('canvas');
+        lienzo.width = Math.round(img.width * escala);
+        lienzo.height = Math.round(img.height * escala);
+        lienzo.getContext('2d').drawImage(img, 0, 0, lienzo.width, lienzo.height);
+        URL.revokeObjectURL(url);
+        const nombre = (file.name || 'factura').replace(/\.[^.]+$/, '') + '.jpg';
+        ok({ base64: lienzo.toDataURL('image/jpeg', 0.85).split(',')[1], mimeType: 'image/jpeg', nombre });
+      };
+      img.onerror = () => falla(new Error('No se pudo abrir la imagen. Prueba con una foto en JPG o PNG.'));
+      img.src = url;
+    });
+  }
+
+  async function procesar(evento) {
+    const file = evento.target.files[0];
+    evento.target.value = '';
+    if (file) await procesarArchivo(file);
+  }
+
+  async function procesarArchivo(file) {
+    mensaje('');
+    mostrar('cargando', 'Leyendo el documento… si el servicio está ocupado puede tardar hasta un minuto.');
+    try {
+      propuesta = await llamar('procesarDocumento', await leerArchivo(file));
+      pintarRevision();
+      mostrar('revision');
+    } catch (e) {
+      mostrar('inicio');
+      mensaje(textoError(e), 'error');
+    }
+  }
+
+  function pintarRevision() {
+    const p = propuesta;
+    const esFactura = p.fuente === 'Factura';
+    categoriasConceptos = p.categorias || categoriasConceptos;
+    $('entidad').textContent = p.entidad || 'Documento';
+    $('fuente').value = p.fuente;
+    $('medioPago').value = p.medioPago || '';
+    $('fechaDoc').value = p.fecha || '';
+    $('campoFecha').classList.toggle('oculto', !esFactura);
+    $('modeloUsado').textContent = p.modeloUsado ? 'Leído con ' + p.modeloUsado : '';
+
+    $('items').innerHTML = p.filas.length
+      ? p.filas.map((f, i) => tarjeta(f, i, esFactura)).join('')
+      : '<div class="mensaje m-aviso">No encontré gastos en este documento.</div>';
+
+    p.filas.forEach((f, i) => {
+      $('inc' + i).onchange = e => {
+        f.incluir = e.target.checked;
+        $('item' + i).classList.toggle('excluida', !f.incluir);
+        actualizarTotales();
+      };
+      $('des' + i).oninput = e => { f.descripcion = e.target.value; };
+      $('val' + i).oninput = e => { f.valorTotal = Number(e.target.value) || 0; actualizarTotales(); };
+      $('con' + i).onchange = e => {
+        if (e.target.value === NUEVO) {
+          e.target.value = f.concepto; // mientras se crea, queda el anterior
+          abrirConceptoNuevo($('nc' + i), (nombre, lista) => {
+            propuesta.conceptos = lista;
+            f.concepto = nombre;
+            propuesta.filas.forEach((g, j) => { $('con' + j).innerHTML = opcionesConcepto(lista, g.concepto); });
+            $('cajaNota' + i).classList.add('oculto');
+          });
+          return;
+        }
+        f.concepto = e.target.value;
+        const esOtros = f.concepto === 'Otros';
+        $('cajaNota' + i).classList.toggle('oculto', !esOtros);
+        if (esOtros) $('nota' + i).focus();
+      };
+      $('nota' + i).oninput = e => { f.nota = e.target.value; };
+      if (!esFactura) $('fec' + i).onchange = e => { f.fecha = e.target.value; };
+    });
+
+    $('cajaExcluidos').classList.toggle('oculto', !p.excluidos.length);
+    $('tituloExcluidos').textContent = 'No se registrarán ' + p.excluidos.length + ' movimiento(s) (ver por qué)';
+    $('excluidos').innerHTML = p.excluidos.map(f =>
+      '<div class="excluido">' + escapar(f.fecha) + ' · ' + escapar(f.comercio || f.descripcion) + ' · ' +
+      pesos(f.valorTotal) + '<br><span>' + escapar(f.motivo) + '</span></div>').join('');
+
+    if (p.avisos.length) mensaje(p.avisos.join(' '), 'aviso');
+    actualizarTotales();
+  }
+
+  function tarjeta(f, i, esFactura) {
+    const etiquetas = [];
+    if (f.estado === 'Posible duplicado') etiquetas.push('<span class="etiqueta e-dup">Posible duplicado: ' + escapar(f.motivo) + '</span>');
+    if (f.concepto === 'Otros') etiquetas.push('<span class="etiqueta e-clas">Por clasificar</span>');
+    if (f.reemplaza) etiquetas.push('<span class="etiqueta e-cb">Diferida: ' + escapar(f.motivo) + '</span>');
+    if (f.cashback) etiquetas.push('<span class="etiqueta e-cb">Cashback ' + pesos(f.cashback) + '</span>');
+
+    const segundoCampo = esFactura
+      ? '<div><label>Cantidad</label><input value="' + escapar(f.cantidad) + '" readonly></div>'
+      : '<div><label>Fecha</label><input id="fec' + i + '" type="date" value="' + escapar(f.fecha) + '"></div>';
+
+    return '<div class="tarjeta' + (f.incluir ? '' : ' excluida') + '" id="item' + i + '">' +
+      '<div class="cabeza"><input type="checkbox" id="inc' + i + '"' + (f.incluir ? ' checked' : '') + ' aria-label="Incluir">' +
+      '<input id="des' + i + '" value="' + escapar(f.descripcion) + '" aria-label="Descripción"></div>' +
+      (esFactura ? '' : '<div class="destinatario">' + escapar(f.comercio) + '</div>') +
+      (etiquetas.length ? '<div class="etiquetas">' + etiquetas.join('') + '</div>' : '') +
+      '<div class="dos">' + segundoCampo +
+      '<div><label>Valor total</label><input id="val' + i + '" type="number" inputmode="numeric" value="' + f.valorTotal + '"></div></div>' +
+      '<label>Concepto</label><select id="con' + i + '">' + opcionesConcepto(propuesta.conceptos, f.concepto) + '</select>' +
+      '<div id="nc' + i + '"></div>' +
+      '<div id="cajaNota' + i + '"' + (f.concepto === 'Otros' ? '' : ' class="oculto"') + '>' +
+      '<label for="nota' + i + '">¿Qué es?</label>' +
+      '<input id="nota' + i + '" value="' + escapar(f.nota) + '" placeholder="Ej.: regalo cumpleaños, papelería…"></div>' +
+      '</div>';
+  }
+
+  function actualizarTotales() {
+    const incluidas = propuesta.filas.filter(f => f.incluir);
+    const total = incluidas.reduce((s, f) => s + f.valorTotal, 0);
+    const cashback = incluidas.reduce((s, f) => s + (f.cashback || 0), 0);
+    $('conteo').textContent = incluidas.length + ' de ' + propuesta.filas.length + ' gastos';
+    $('total').textContent = pesos(total) + (cashback ? ' · cashback ' + pesos(cashback) : '');
+  }
+
+  async function guardar() {
+    const incluidas = propuesta.filas.filter(f => f.incluir);
+    const esFactura = propuesta.fuente === 'Factura';
+    const fecha = $('fechaDoc').value;
+    if (!incluidas.length) return mensaje('No hay gastos seleccionados para guardar.', 'aviso');
+    if (esFactura && !fecha) return mensaje('Escribe la fecha de la factura.', 'aviso');
+
+    mensaje('');
+    mostrar('cargando', 'Guardando en tu tablero…');
+    try {
+      const r = await llamar('guardarGastos', {
+        fuente: propuesta.fuente,
+        entidad: propuesta.entidad,
+        medioPago: $('medioPago').value,
+        archivoId: propuesta.archivoId,
+        archivoUrl: propuesta.archivoUrl,
+        filas: incluidas.map(f => ({
+          fecha: esFactura ? fecha : f.fecha,
+          comercio: f.comercio,
+          descripcion: f.descripcion,
+          cantidad: f.cantidad,
+          valorTotal: f.valorTotal,
+          concepto: f.concepto,
+          conceptoOriginal: f.conceptoOriginal,
+          nota: f.concepto === 'Otros' ? (f.nota || '') : '',
+          reemplaza: f.reemplaza || '',
+        })),
+      });
+      propuesta = null;
+      mostrar('inicio');
+      let texto = 'Listo: guardé ' + r.guardadas + ' gasto(s) por ' + pesos(r.total) + '.';
+      if (r.cashback) texto += ' Cashback Dale estimado: ' + pesos(r.cashback) + '.';
+      if (r.reglasNuevas) texto += ' Aprendí ' + r.reglasNuevas + ' regla(s) nueva(s) para la próxima vez.';
+      if (r.duplicadosMarcados) texto += ' Marqué ' + r.duplicadosMarcados + ' movimiento(s) de extracto como posible duplicado.';
+      if (r.facturasDiferidas) texto += ' ' + r.facturasDiferidas + ' factura(s) diferida(s) ahora se cuentan por cuotas.';
+      if (r.periodoRappi) texto += ' Pagada con RappiPay: tu hoja la cuenta en el periodo ' + r.periodoRappi + '.';
+      mensaje(texto, 'ok');
+    } catch (e) {
+      mostrar('revision');
+      mensaje(textoError(e), 'error');
+    }
+  }
+
+  async function descartar() {
+    if (!confirm('¿Descartar este documento? No se guardará ningún gasto.')) return;
+    const id = propuesta.archivoId;
+    propuesta = null;
+    mensaje('');
+    mostrar('inicio');
+    try { await llamar('descartarDocumento', id); } catch (e) { /* el archivo puede borrarse a mano en Drive */ }
+  }
+
+  // ── Selector de modelo ──
+  // Al abrir la app no se consulta a Google: se muestra lo guardado. El botón ↻ revisa los estados.
+
+  const ICONOS = { 'disponible': '🟢', 'ocupado': '🔴', 'no disponible': '⚪' };
+  const TEXTOS = {
+    'disponible': 'Disponible',
+    'ocupado': 'Ocupado en este momento: elige uno en verde o usa Automático',
+    'no disponible': 'No disponible para tu clave',
+  };
+  let estados = {};
+  let ultimoOk = '';
+
+  function pintarModelos(r) {
+    ultimoOk = r.ultimoOk || '';
+    const lista = r.modelos.map(m => typeof m === 'string' ? { nombre: m, estado: '' } : m);
+    if (r.actual !== 'auto' && !lista.some(m => m.nombre === r.actual)) lista.unshift({ nombre: r.actual, estado: '' });
+    estados = {};
+    lista.forEach(m => { estados[m.nombre] = m.estado; });
+    $('modelo').innerHTML = '<option value="auto"' + (r.actual === 'auto' ? ' selected' : '') + '>⚡ Automático</option>' +
+      lista.map(m => '<option value="' + escapar(m.nombre) + '"' + (m.nombre === r.actual ? ' selected' : '') + '>' +
+        (ICONOS[m.estado] ? ICONOS[m.estado] + ' ' : '') + escapar(m.nombre) + '</option>').join('');
+    $('modelo').disabled = false;
+    pintarEstado();
+  }
+
+  async function cargarModelos(revisar) {
+    $('refrescar').disabled = true;
+    if (revisar) $('estadoModelo').textContent = 'Revisando qué modelos responden…';
+    try {
+      pintarModelos(await llamar(revisar ? 'estadoModelos' : 'modeloActual'));
+    } catch (e) {
+      $('estadoModelo').textContent = textoError(e);
+    }
+    $('refrescar').disabled = false;
+  }
+
+  function pintarEstado() {
+    if ($('modelo').value === 'auto') {
+      $('punto').className = 'punto' + (estados[ultimoOk] === 'ocupado' ? ' ocupado' : ultimoOk ? ' disponible' : '');
+      $('estadoModelo').textContent = ultimoOk
+        ? 'Usa ' + ultimoOk + ' (el último que respondió) y cambia solo si está ocupado.'
+        : 'Elige solo el modelo y cambia si alguno está ocupado.';
+      return;
+    }
+    const estado = estados[$('modelo').value] || '';
+    $('punto').className = 'punto ' + estado.replace(' ', '-');
+    $('estadoModelo').textContent = TEXTOS[estado] || 'Toca ↻ para revisar si está disponible.';
+  }
+
+  $('modelo').onchange = async () => {
+    pintarEstado();
+    try {
+      await llamar('guardarModeloPreferido', $('modelo').value);
+    } catch (e) {
+      mensaje(textoError(e), 'error');
+    }
+  };
+  $('refrescar').onclick = () => cargarModelos(true);
+  // ── Pestañas ──
+
+  function verPestana(nombre) {
+    $('tabResumen').classList.toggle('activa', nombre === 'resumen');
+    $('tabEscanear').classList.toggle('activa', nombre === 'escanear');
+    $('tabConceptos').classList.toggle('activa', nombre === 'conceptos');
+    mensaje('');
+    if (nombre === 'conceptos') cargarConceptos();
+    else if (nombre === 'resumen') cargarResumen();
+    else mostrar(propuesta ? 'revision' : 'inicio'); // una revisión a medias no se pierde
+  }
+
+  $('tabResumen').onclick = () => verPestana('resumen');
+  $('tabEscanear').onclick = () => verPestana('escanear');
+  $('tabConceptos').onclick = () => verPestana('conceptos');
+
+  // ── Resumen del periodo (las mismas cifras de Presupuesto Mensual) ──
+
+  async function cargarResumen(periodo) {
+    mostrar('cargando', 'Leyendo tu presupuesto…');
+    try {
+      pintarResumen(await llamar('resumenPresupuesto', periodo || ''));
+    } catch (e) {
+      mensaje(textoError(e), 'error');
+    }
+    mostrar('resumen');
+  }
+
+  function pintarResumen(r) {
+    $('rPeriodo').innerHTML = r.periodos.map(p =>
+      '<option value="' + escapar(p) + '"' + (p === r.periodo ? ' selected' : '') + '>' +
+      escapar(p === 'Actual' ? 'Actual (el que va)' : p) + '</option>').join('');
+    $('rFechas').textContent = 'Del ' + r.desde + ' al ' + r.hasta +
+      (r.diasRestantes !== null ? ' · faltan ' + r.diasRestantes + (r.diasRestantes === 1 ? ' día' : ' días') : '');
+    $('rDisponible').textContent = r.disponible === null ? '—' : pesos(r.disponible);
+    $('rIngreso').textContent = r.ingreso === null ? '—' : pesos(r.ingreso);
+
+    $('rCategorias').innerHTML = r.categorias.map(c => {
+      const uso = c.asignado ? c.gastado / c.asignado * 100 : 0;
+      const clase = uso > 100 ? ' excedido' : uso >= 80 ? ' alerta' : '';
+      const resta = c.asignado - c.gastado;
+      return '<details class="tarjeta categoria"><summary>' +
+        '<div class="fila-cat"><strong>' + escapar(c.nombre) + '</strong><span>' + pesos(c.gastado) + ' de ' + pesos(c.asignado) + '</span></div>' +
+        '<div class="barra"><div class="relleno' + clase + '" style="width:' + Math.min(100, uso).toFixed(1) + '%"></div></div>' +
+        '<div class="nota">' + (resta >= 0 ? 'Te quedan ' + pesos(resta) : 'Te pasaste por ' + pesos(-resta)) +
+        ' · ' + Math.round(uso) + '% usado · ' + Math.round(c.porcentaje * 100) + '% del ingreso</div></summary>' +
+        '<div class="lineas">' + (c.conceptos.length
+          ? c.conceptos.map(lineaConcepto).join('')
+          : '<div class="nota">Sin gastos en este periodo.</div>') + '</div></details>';
+    }).join('');
+
+    const sinClasificar = r.sinClasificarGastos || [];
+    $('rSinClasificar').innerHTML = r.sinClasificar || r.porClasificar || sinClasificar.length
+      ? '<div class="mensaje m-aviso">' + (sinClasificar.length
+          ? lineaConcepto({ nombre: 'Sin clasificar', valor: r.sinClasificar, gastos: sinClasificar })
+          : 'Sin clasificar: ' + pesos(r.sinClasificar)) +
+        '<div class="nota">' + (r.porClasificar ? r.porClasificar + ' gasto(s) por clasificar. ' : '') +
+        'Asígnales un concepto para que cuenten en su categoría.</div></div>'
+      : '';
+
+    $('rUltimos').innerHTML = r.ultimos.length
+      ? r.ultimos.map(g => '<div class="linea"><span>' + escapar(g.fecha + ' · ' + (g.comercio || g.descripcion)) +
+          '<br><span class="nota">' + escapar(g.concepto) + '</span></span><span>' + pesos(g.valor) + '</span></div>').join('')
+      : '<div class="nota">Todavía no hay gastos en este periodo.</div>';
+    $('rHoja').href = r.url;
+  }
+
+  /** Una fila del presupuesto; si tiene gastos, se despliega para ver cada uno. */
+  function lineaConcepto(x) {
+    const gastos = x.gastos || [];
+    if (!gastos.length) {
+      return '<div class="linea"><span>' + escapar(x.nombre) + '</span><span>' + pesos(x.valor) + '</span></div>';
+    }
+    return '<details class="detalle"><summary class="linea"><span>' + escapar(x.nombre) +
+      ' <span class="nota">(' + gastos.length + ')</span><span class="flecha">›</span></span>' +
+      '<span>' + pesos(x.valor) + '</span></summary>' +
+      gastos.map(g => '<div class="gasto"><span>' + escapar(g.fecha + ' · ' + (g.comercio || '')) +
+        '<br><span class="nota">' + escapar(g.descripcion + (g.nota ? ' — ' + g.nota : '') + (g.rappi ? ' · RappiPay' : '')) + '</span></span>' +
+        '<span>' + pesos(g.valor) + '</span></div>').join('') +
+      '</details>';
+  }
+
+  $('rPeriodo').onchange = e => cargarResumen(e.target.value);
+  $('rRecargar').onclick = () => cargarResumen($('rPeriodo').value);
+
+  // ── Conceptos: ver, crear, editar y eliminar ──
+
+  let catalogo = null;
+  let editando = null; // '' = concepto nuevo; nombre = editando ese concepto
+
+  async function cargarConceptos() {
+    mostrar('cargando', 'Cargando conceptos…');
+    try {
+      pintarConceptos(await llamar('listarConceptos'));
+    } catch (e) {
+      mensaje(textoError(e), 'error');
+    }
+    mostrar('conceptos');
+  }
+
+  function pintarConceptos(datos) {
+    catalogo = datos;
+    cerrarFormulario();
+    const grupos = datos.categorias.concat(
+      datos.conceptos.map(c => c.categoria).filter(c => !datos.categorias.includes(c)));
+    $('listaConceptos').innerHTML = [...new Set(grupos)].map(cat => {
+      const del = datos.conceptos.filter(c => c.categoria === cat);
+      if (!del.length) return '';
+      return '<h3 class="grupo">' + escapar(cat || 'Sin categoría') + '</h3>' + del.map(c =>
+        '<div class="tarjeta concepto"><div class="cabeza">' +
+        '<strong>' + escapar(c.nombre) + '</strong>' +
+        '<span class="usos">' + c.usos + (c.usos === 1 ? ' gasto' : ' gastos') + '</span>' +
+        '<button class="editar" data-nombre="' + escapar(c.nombre) + '">Editar</button></div>' +
+        (c.incluye ? '<div class="nota">' + escapar(c.incluye) + '</div>' : '') +
+        '</div>').join('');
+    }).join('');
+    document.querySelectorAll('#listaConceptos .editar').forEach(b => { b.onclick = () => abrirFormulario(b.dataset.nombre); });
+  }
+
+  function opciones(lista, elegido) {
+    return lista.map(x => '<option' + (x === elegido ? ' selected' : '') + '>' + escapar(x) + '</option>').join('');
+  }
+
+  function abrirFormulario(nombre) {
+    const c = nombre
+      ? catalogo.conceptos.find(x => x.nombre === nombre)
+      : { nombre: '', categoria: catalogo.categorias[0], incluye: '', usos: 0 };
+    editando = nombre || '';
+    mensaje('');
+    $('tituloForm').textContent = nombre ? 'Editar concepto' : 'Nuevo concepto';
+    $('fNombre').value = c.nombre;
+    $('fNombre').disabled = nombre === 'Otros';
+    $('fCategoria').innerHTML = opciones(catalogo.categorias, c.categoria);
+    $('fIncluye').value = c.incluye;
+
+    const puedeEliminar = !!nombre && nombre !== 'Otros';
+    $('cajaEliminar').classList.toggle('oculto', !puedeEliminar);
+    if (puedeEliminar) {
+      $('textoEliminar').textContent = c.usos
+        ? 'Para eliminarlo, elige a dónde pasan sus ' + c.usos + ' gastos:'
+        : 'No tiene gastos. Si lo eliminas, sus reglas pasan a:';
+      $('fReemplazo').innerHTML = opciones(catalogo.conceptos.map(x => x.nombre).filter(x => x !== nombre), 'Otros');
+    }
+
+    $('formConcepto').classList.remove('oculto');
+    $('listaConceptos').classList.add('oculto');
+    $('nuevoConcepto').classList.add('oculto');
+    window.scrollTo(0, 0);
+    if (!$('fNombre').disabled) $('fNombre').focus();
+  }
+
+  function cerrarFormulario() {
+    editando = null;
+    $('formConcepto').classList.add('oculto');
+    $('listaConceptos').classList.remove('oculto');
+    $('nuevoConcepto').classList.remove('oculto');
+  }
+
+  /** Guarda o elimina en el servidor y vuelve a la lista actualizada. */
+  async function enviarConcepto(funcion, datos, texto) {
+    mostrar('cargando', texto);
+    try {
+      const r = await llamar(funcion, datos);
+      pintarConceptos(r);
+      mensaje(r.mensaje, 'ok');
+    } catch (e) {
+      mensaje(textoError(e), 'error'); // el formulario sigue abierto para corregir
+    }
+    mostrar('conceptos');
+  }
+
+  $('nuevoConcepto').onclick = () => abrirFormulario('');
+  $('fCancelar').onclick = () => { mensaje(''); cerrarFormulario(); };
+  $('fGuardar').onclick = () => enviarConcepto('guardarConcepto', {
+    original: editando,
+    nombre: $('fNombre').value,
+    categoria: $('fCategoria').value,
+    incluye: $('fIncluye').value,
+  }, 'Guardando y actualizando tus gastos…');
+  $('fEliminar').onclick = () => {
+    const destino = $('fReemplazo').value;
+    if (!confirm('¿Eliminar "' + editando + '"? Sus gastos y reglas pasarán a "' + destino + '".')) return;
+    enviarConcepto('eliminarConcepto', { nombre: editando, reemplazo: destino }, 'Eliminando y moviendo tus gastos…');
+  };
+
+  // ── Crear un concepto sin salir de lo que estás registrando ──
+
+  const NUEVO = '__nuevo__';
+  let categoriasConceptos = [];
+
+  function opcionesConcepto(lista, elegido) {
+    return opciones(lista, elegido) + '<option value="' + NUEVO + '">＋ Nuevo concepto…</option>';
+  }
+
+  /** Mini formulario dentro de "caja". Al crear llama listo(nombre, listaDeNombres). */
+  function abrirConceptoNuevo(caja, listo) {
+    caja.innerHTML = '<div class="nuevo-concepto">' +
+      '<label>Nombre del concepto nuevo</label><input class="ncNombre" maxlength="60" placeholder="Ej.: Regalos">' +
+      '<label>Categoría</label><select class="ncCategoria">' + opciones(categoriasConceptos, categoriasConceptos[0]) + '</select>' +
+      '<label>Qué incluye (opcional)</label><input class="ncIncluye" placeholder="Ayuda a la IA a clasificar">' +
+      '<div class="dos" style="margin-top:10px"><button class="boton primario ncCrear">Crear</button>' +
+      '<button class="boton secundario ncCancelar">Cancelar</button></div>' +
+      '<div class="nota ncEstado"></div></div>';
+    const q = s => caja.querySelector(s);
+    q('.ncNombre').focus();
+    q('.ncCancelar').onclick = () => { caja.innerHTML = ''; };
+    q('.ncCrear').onclick = async () => {
+      const nombre = q('.ncNombre').value.trim().replace(/\s+/g, ' ');
+      q('.ncCrear').disabled = true;
+      q('.ncEstado').textContent = 'Creando…';
+      try {
+        const r = await llamar('guardarConcepto', { original: '', nombre, categoria: q('.ncCategoria').value, incluye: q('.ncIncluye').value });
+        categoriasConceptos = r.categorias;
+        caja.innerHTML = '';
+        listo(nombre, r.conceptos.map(c => c.nombre));
+      } catch (e) {
+        q('.ncEstado').textContent = textoError(e);
+        q('.ncCrear').disabled = false;
+      }
+    };
+  }
+
+  // ── Gasto sin factura ──
+
+  function hoyISO() {
+    const d = new Date();
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  }
+
+  function pintarConceptosManual(lista, elegido) {
+    $('mConcepto').innerHTML = '<option value="">Elige un concepto…</option>' + opcionesConcepto(lista, elegido);
+    $('mConcepto').value = elegido || '';
+    $('mCajaNota').classList.toggle('oculto', elegido !== 'Otros');
+  }
+
+  async function abrirManual() {
+    mensaje('');
+    mostrar('cargando', 'Cargando conceptos…');
+    try {
+      const r = await llamar('listarConceptos');
+      categoriasConceptos = r.categorias;
+      ['mValor', 'mComercio', 'mDescripcion', 'mMedio', 'mNota'].forEach(id => { $(id).value = ''; });
+      $('mFecha').value = hoyISO();
+      $('mNuevo').innerHTML = '';
+      pintarConceptosManual(r.conceptos.map(c => c.nombre), '');
+      mostrar('manual');
+      $('mValor').focus();
+    } catch (e) {
+      mostrar('inicio');
+      mensaje(textoError(e), 'error');
+    }
+  }
+
+  $('mConcepto').onchange = e => {
+    if (e.target.value === NUEVO) {
+      e.target.value = '';
+      abrirConceptoNuevo($('mNuevo'), (nombre, lista) => pintarConceptosManual(lista, nombre));
+      return;
+    }
+    $('mCajaNota').classList.toggle('oculto', e.target.value !== 'Otros');
+  };
+
+  $('mGuardar').onclick = async () => {
+    const datos = {
+      fecha: $('mFecha').value,
+      valor: $('mValor').value,
+      comercio: $('mComercio').value,
+      descripcion: $('mDescripcion').value,
+      medioPago: $('mMedio').value,
+      concepto: $('mConcepto').value,
+      nota: $('mConcepto').value === 'Otros' ? $('mNota').value : '',
+    };
+    if (!datos.concepto) return mensaje('Elige un concepto.', 'aviso');
+    mostrar('cargando', 'Guardando en tu tablero…');
+    try {
+      const r = await llamar('registrarGastoManual', datos);
+      mostrar('inicio');
+      let texto = 'Listo: guardé ' + pesos(r.total) + ' en ' + datos.concepto + '.';
+      if (r.periodoRappi) texto += ' Pagado con RappiPay: tu hoja lo cuenta en el periodo ' + r.periodoRappi + '.';
+      mensaje(texto + (r.aviso ? ' ' + r.aviso : ''), r.aviso ? 'aviso' : 'ok');
+    } catch (e) {
+      mostrar('manual');
+      mensaje(textoError(e), 'error');
+    }
+  };
+  $('mCancelar').onclick = () => { mensaje(''); mostrar('inicio'); };
+  $('mAbrir').onclick = abrirManual;
+
+  // ── Pegar o arrastrar una captura (solo en la pantalla de Escanear) ──
+
+  const esDocumento = tipo => /^image\//.test(tipo) || tipo === 'application/pdf';
+  const enInicio = () => !$('inicio').classList.contains('oculto');
+
+  // Ctrl+V: funciona sin permisos porque lo pides tú con el teclado.
+  document.addEventListener('paste', e => {
+    if (!enInicio() || !e.clipboardData) return;
+    const item = [...e.clipboardData.items].find(i => i.kind === 'file' && esDocumento(i.type));
+    if (!item) return;
+    e.preventDefault();
+    procesarArchivo(item.getAsFile());
+  });
+
+  // El botón lee el portapapeles; si el navegador no lo permite dentro de la app, se usa Ctrl+V.
+  $('pegar').onclick = async () => {
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.read) throw new Error('sin acceso');
+      for (const item of await navigator.clipboard.read()) {
+        const tipo = item.types.find(esDocumento);
+        if (tipo) {
+          const blob = await item.getType(tipo);
+          return procesarArchivo(new File([blob], 'captura.' + (tipo.split('/')[1] || 'png'), { type: tipo }));
+        }
+      }
+      mensaje('No hay una imagen en el portapapeles. Copia la captura (por ejemplo con Win+Shift+S) y vuelve a intentarlo.', 'aviso');
+    } catch (e) {
+      mensaje('El navegador no deja leer el portapapeles desde aquí. Presiona Ctrl+V en esta pantalla para pegar la captura.', 'aviso');
+    }
+  };
+
+  document.addEventListener('dragover', e => { if (enInicio()) e.preventDefault(); });
+  document.addEventListener('drop', e => {
+    if (!enInicio()) return;
+    e.preventDefault();
+    const file = [...(e.dataTransfer ? e.dataTransfer.files : [])].find(f => esDocumento(f.type));
+    if (file) procesarArchivo(file);
+    else mensaje('Suelta una imagen o un PDF.', 'aviso');
+  });
+
+  $('camara').onchange = procesar;
+  $('archivo').onchange = procesar;
+  $('guardar').onclick = guardar;
+  $('descartar').onclick = descartar;
+
+  // ── App instalable: conexión, menú Compartir y arranque ──
+
+  const URL_VALIDA = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$|^http:\/\/localhost:\d+\/.+\/exec$/;
+
+  function enlaceDeConexion(conexion) {
+    const codigo = btoa(unescape(encodeURIComponent(JSON.stringify(conexion))));
+    return location.origin + location.pathname + '#conectar=' + encodeURIComponent(codigo);
+  }
+
+  /** "#conectar=…" (el enlace que te envías al celular): se guarda y se borra de la barra. */
+  function tomarConexionDelEnlace() {
+    const m = location.hash.match(/conectar=([^&]+)/);
+    if (!m) return false;
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      const c = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
+      if (URL_VALIDA.test(c.url) && c.clave) {
+        guardarConexion({ url: c.url, clave: c.clave });
+        return true;
+      }
+    } catch (e) { /* enlace incompleto */ }
+    mensaje('El enlace de conexión está incompleto. Cópialo de nuevo.', 'aviso');
+    return false;
+  }
+
+  function abrirConexion() {
+    const actual = leerConexion();
+    $('cUrl').value = actual ? actual.url : '';
+    $('cClave').value = actual ? actual.clave : '';
+    $('cListo').textContent = 'Cancelar';
+    $('cListo').classList.toggle('oculto', !actual);
+    $('cEnlace').classList.add('oculto');
+    mostrar('conectar');
+  }
+
+  $('cProbar').onclick = async () => {
+    const conexion = { url: $('cUrl').value.trim(), clave: $('cClave').value.trim() };
+    if (!URL_VALIDA.test(conexion.url)) return mensaje('La URL debe ser la de Apps Script y terminar en /exec.', 'aviso');
+    if (!conexion.clave) return mensaje('Pega la clave.', 'aviso');
+    $('cProbar').disabled = true;
+    mensaje('Probando la conexión…', 'aviso');
+    try {
+      await llamarServicio(conexion, 'modeloActual', []);
+      guardarConexion(conexion);
+      mensaje('Conectado ✔', 'ok');
+      $('cEnlaceTexto').value = enlaceDeConexion(conexion);
+      $('cEnlace').classList.remove('oculto');
+      $('cListo').textContent = 'Listo';
+      $('cListo').classList.remove('oculto');
+    } catch (e) {
+      mensaje(textoError(e), 'error');
+    }
+    $('cProbar').disabled = false;
+  };
+  $('cListo').onclick = () => { mensaje(''); mostrar('inicio'); cargarModelos(false); };
+  $('cCopiar').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($('cEnlaceTexto').value);
+      mensaje('Enlace copiado. Envíatelo (solo a ti) y ábrelo en el celular.', 'ok');
+    } catch (e) {
+      $('cEnlaceTexto').select();
+      mensaje('Selecciona el enlace y cópialo.', 'aviso');
+    }
+  };
+  $('abrirConexion').onclick = () => { mensaje(''); abrirConexion(); };
+
+  /** Lo que llega desde el menú Compartir: el service worker lo guarda y abre la app con ?compartido=1. */
+  async function abrirCompartido() {
+    if (!/[?&]compartido=1/.test(location.search) || !('caches' in window)) return;
+    history.replaceState(null, '', location.pathname);
+    const cache = await caches.open('compartidos');
+    const guardado = await cache.match('compartido');
+    if (!guardado) return mensaje('No llegó el archivo compartido. Intenta compartirlo de nuevo.', 'aviso');
+    await cache.delete('compartido');
+    const blob = await guardado.blob();
+    const nombre = decodeURIComponent(guardado.headers.get('X-Nombre') || 'compartido');
+    await procesarArchivo(new File([blob], nombre, { type: blob.type || guardado.headers.get('Content-Type') || '' }));
+  }
+
+  async function iniciar() {
+    if (!EN_APPS_SCRIPT) {
+      $('abrirConexion').classList.remove('oculto');
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+      const llegoPorEnlace = tomarConexionDelEnlace();
+      if (!leerConexion()) return abrirConexion();
+      if (llegoPorEnlace) mensaje('Conectado ✔ Esta app ya está unida a tu hoja.', 'ok');
+    }
+    cargarModelos(false);
+    await abrirCompartido();
+  }
+  iniciar();
+</script>
+</body>
+</html>
