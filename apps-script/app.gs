@@ -563,7 +563,10 @@ function instrucciones_(catalogo) {
     '  "cuotas" = número de cuotas si el pedido dice que se pagó a cuotas; si no, 1.',
     '- EXTRACTO: una fila por movimiento, con su propia fecha. En "tipo" usa:',
     '  "ingreso" para entradas de dinero;',
-    '  "transferencia_propia" para dinero enviado entre estas cuentas del mismo titular: ' + cuentas + ';',
+    '  "transferencia_propia" SOLO para dinero que el titular del extracto mueve entre sus propias cuentas (' + cuentas + '),',
+    '    es decir, cuando el destinatario es el mismo titular o solo aparece el nombre de una de esas cuentas, sin otra persona.',
+    '    Un envío a otra persona o comercio es "gasto" aunque llegue a una cuenta Bancolombia, Nequi, RappiPay o Dale.',
+    '    Si dudas, usa "gasto".',
     '  "pago_tarjeta" para pagos hacia una tarjeta de crédito (ej. "PAGO TARJETA", "PAGO TC");',
     '  "gasto" para todas las demás salidas (compras, pagos, Bre-B a otras personas o comercios).',
     '- TARJETA DE CRÉDITO: registra SOLO lo que se paga con este extracto, nunca el valor completo de una compra diferida.',
@@ -634,6 +637,13 @@ function armarPropuesta_(lectura, catalogo, existentes) {
     // En extractos las reglas mandan. En facturas solo ayudan si Gemini no supo el concepto,
     // para no perder la clasificación por producto (D1 vende comida y aseo en la misma factura).
     const regla = buscarRegla_(catalogo.reglas, fila.comercio + ' ' + fila.descripcion);
+    // La IA a veces toma un envío a otra persona por una transferencia propia (p. ej. desde RappiPay a la
+    // cuenta Bancolombia de un tercero). Un movimiento excluido no se puede rescatar en la revisión, así
+    // que sin una regla que lo confirme solo se acepta si el destinatario es una cuenta propia.
+    if (fila.tipo === 'transferencia_propia' && !(regla && regla.tipo === 'Transferencia propia') &&
+        !destinoEsCuentaPropia_(fila.comercio, catalogo)) {
+      fila.tipo = 'gasto';
+    }
     if (regla && (!esFactura || fila.concepto === 'Otros')) {
       if (regla.tipo === 'Transferencia propia') fila.tipo = 'transferencia_propia';
       else if (regla.tipo === 'Ignorar') fila.tipo = 'ignorar';
@@ -1060,6 +1070,26 @@ function buscarRegla_(reglas, texto) {
     const patron = r.texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return new RegExp('(^|[^A-Z0-9])' + patron + '([^A-Z0-9]|$)').test(normal);
   })[0] || null;
+}
+
+/**
+ * true si el destinatario es solo una de tus cuentas (Bancolombia, Nequi, RappiPay, Dale) o tu propio nombre
+ * (ajuste "Nombre del titular"). Un nombre de otra persona hace que cuente como gasto.
+ */
+function destinoEsCuentaPropia_(comercio, catalogo) {
+  let resto = normalizar_(comercio);
+  if (!resto) return true;
+  const titular = normalizar_(ajuste_(catalogo, 'Nombre del titular', ''));
+  if (titular && resto.indexOf(titular) >= 0) return true;
+  const cuentas = String(ajuste_(catalogo, 'Cuentas propias (separadas por coma)', 'Bancolombia, Nequi, RappiPay, Dale'))
+    .split(',').map(normalizar_).filter(String);
+  const genericas = ['RAPPI', 'CUENTA', 'CUENTAS', 'PROPIA', 'PROPIAS', 'AHORROS', 'AHORRO', 'TRANSFERENCIA', 'TRANSF',
+    'ENVIO', 'RECARGA', 'BOLSILLO', 'A', 'DE', 'MI', 'MIS', 'TU', 'TUS', 'EN', 'DESDE', 'HACIA', 'PAY'];
+  cuentas.concat(genericas).forEach(function (palabra) {
+    const patron = palabra.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    resto = resto.replace(new RegExp('(^|[^A-Z0-9])' + patron + '(?=[^A-Z0-9]|$)', 'g'), ' ');
+  });
+  return !/[A-Z]{2,}/.test(resto);
 }
 
 function fuenteExtracto_(entidad) {

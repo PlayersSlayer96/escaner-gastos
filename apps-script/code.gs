@@ -85,6 +85,7 @@ const CONFIGURACION_INICIAL = [
   ['Cashback: vigente desde', new Date(2026, 9, 1), 'dd/mm/yyyy'],
   ['Cashback: vigente hasta', new Date(2027, 0, 31), 'dd/mm/yyyy'],
   ['Cuentas propias (separadas por coma)', 'Bancolombia, Nequi, RappiPay, Dale', '@'],
+  ['Nombre del titular', '', '@'],
   ['Días de tolerancia para duplicados', 3, '0'],
 ];
 
