@@ -95,6 +95,11 @@
   .gasto > span:first-child { min-width: 0; }
   .gasto > span:last-child { white-space: nowrap; }
   .m-aviso details.detalle { margin: 0; }
+  .editable { cursor: pointer; border-radius: 6px; }
+  .editable:hover, .editable:active { background: rgba(31, 78, 120, .07); }
+  .editable .lapiz { color: var(--azul); opacity: .6; margin-left: 4px; }
+  .opcion { display: flex; align-items: flex-start; gap: 10px; margin: 14px 0 0; font-size: 14px; color: var(--texto); }
+  .opcion input { width: 22px; height: 22px; flex: none; margin: 0; }
 </style>
 </head>
 <body>
@@ -233,6 +238,30 @@
     <a id="rHoja" class="boton secundario" target="_blank" rel="noopener">Abrir en Google Sheets</a>
   </section>
 
+  <section id="ajuste" class="oculto">
+    <div class="tarjeta">
+      <h2 id="aTitulo"></h2>
+      <div id="aDetalle" class="nota"></div>
+      <div class="dos">
+        <div><label for="aFecha">Fecha</label><input id="aFecha" type="date"></div>
+        <div><label for="aValor">Valor</label><input id="aValor" type="number" inputmode="numeric" min="0"></div>
+      </div>
+      <label for="aConcepto">Concepto</label>
+      <select id="aConcepto"></select>
+      <div id="aNuevo"></div>
+      <div id="aCajaNota" class="oculto">
+        <label for="aNota">¿Qué es?</label>
+        <input id="aNota" placeholder="Ej.: regalo cumpleaños, papelería…">
+      </div>
+      <label id="aCajaTodos" class="opcion oculto"><input type="checkbox" id="aTodos"><span id="aTextoTodos"></span></label>
+      <div class="dos" style="margin-top:14px">
+        <button class="boton primario" id="aGuardar">Guardar</button>
+        <button class="boton secundario" id="aCancelar">Cancelar</button>
+      </div>
+      <button class="boton texto-rojo" id="aDescartar">Descartar este gasto</button>
+    </div>
+  </section>
+
   <section id="conceptos" class="oculto">
     <button class="boton primario" id="nuevoConcepto">＋ Nuevo concepto</button>
 
@@ -314,7 +343,7 @@
   }
 
   function mostrar(seccion, texto) {
-    ['inicio', 'cargando', 'revision', 'conceptos', 'resumen', 'manual', 'conectar'].forEach(s => $(s).classList.toggle('oculto', s !== seccion));
+    ['inicio', 'cargando', 'revision', 'conceptos', 'resumen', 'manual', 'conectar', 'ajuste'].forEach(s => $(s).classList.toggle('oculto', s !== seccion));
     if (texto) $('textoCargando').textContent = texto;
   }
 
@@ -622,12 +651,12 @@
           ? lineaConcepto({ nombre: 'Sin clasificar', valor: r.sinClasificar, gastos: sinClasificar })
           : 'Sin clasificar: ' + pesos(r.sinClasificar)) +
         '<div class="nota">' + (r.porClasificar ? r.porClasificar + ' gasto(s) por clasificar. ' : '') +
-        'Asígnales un concepto para que cuenten en su categoría.</div></div>'
+        'Toca cada gasto para asignarle un concepto y que cuente en su categoría.</div></div>'
       : '';
 
     $('rUltimos').innerHTML = r.ultimos.length
-      ? r.ultimos.map(g => '<div class="linea"><span>' + escapar(g.fecha + ' · ' + (g.comercio || g.descripcion)) +
-          '<br><span class="nota">' + escapar(g.concepto) + '</span></span><span>' + pesos(g.valor) + '</span></div>').join('')
+      ? r.ultimos.map(g => '<div class="linea' + atributosEditable(g) + '><span>' + escapar(g.fecha + ' · ' + (g.comercio || g.descripcion)) +
+          '<br><span class="nota">' + escapar(g.concepto) + '</span></span><span>' + pesos(g.valor) + lapiz(g) + '</span></div>').join('')
       : '<div class="nota">Todavía no hay gastos en este periodo.</div>';
     $('rHoja').href = r.url;
   }
@@ -641,11 +670,20 @@
     return '<details class="detalle"><summary class="linea"><span>' + escapar(x.nombre) +
       ' <span class="nota">(' + gastos.length + ')</span><span class="flecha">›</span></span>' +
       '<span>' + pesos(x.valor) + '</span></summary>' +
-      gastos.map(g => '<div class="gasto"><span>' + escapar(g.fecha + ' · ' + (g.comercio || '')) +
+      gastos.map(g => '<div class="gasto' + atributosEditable(g) + '><span>' + escapar(g.fecha + ' · ' + (g.comercio || '')) +
         '<br><span class="nota">' + escapar(g.descripcion + (g.nota ? ' — ' + g.nota : '') + (g.rappi ? ' · RappiPay' : '')) + '</span></span>' +
-        '<span>' + pesos(g.valor) + '</span></div>').join('') +
+        '<span>' + pesos(g.valor) + lapiz(g) + '</span></div>').join('') +
       '</details>';
   }
+
+  // Cada gasto con id se puede tocar para ajustarlo.
+  const atributosEditable = g => g.id ? ' editable" data-id="' + escapar(g.id) + '"' : '"';
+  const lapiz = g => g.id ? '<span class="lapiz">✎</span>' : '';
+
+  $('resumen').addEventListener('click', e => {
+    const fila = e.target.closest('.editable');
+    if (fila) abrirAjuste(fila.dataset.id);
+  });
 
   $('rPeriodo').onchange = e => cargarResumen(e.target.value);
   $('rRecargar').onclick = () => cargarResumen($('rPeriodo').value);
@@ -786,6 +824,94 @@
       }
     };
   }
+
+  // ── Ajustar un gasto ya guardado (desde el Resumen) ──
+
+  let ajuste = null; // lo que devolvió detalleGasto: { gasto, conceptos, categorias, mismoComercio }
+
+  function pintarConceptosAjuste(lista, elegido) {
+    $('aConcepto').innerHTML = '<option value="">Elige un concepto…</option>' + opcionesConcepto(lista, elegido);
+    $('aConcepto').value = lista.includes(elegido) ? elegido : '';
+    actualizarAjuste();
+  }
+
+  /** Nota solo para "Otros"; la casilla de aplicar a todos solo si el concepto cambia. */
+  function actualizarAjuste() {
+    const g = ajuste.gasto;
+    const concepto = $('aConcepto').value;
+    $('aCajaNota').classList.toggle('oculto', concepto !== 'Otros');
+    const ofrecer = !!g.comercio && !!concepto && concepto !== 'Otros' && concepto !== g.concepto;
+    $('aCajaTodos').classList.toggle('oculto', !ofrecer);
+    if (!ofrecer) return;
+    const n = ajuste.mismoComercio;
+    $('aTextoTodos').textContent = (n
+      ? 'Pasar también a ' + concepto + (n === 1 ? ' el otro gasto' : ' los otros ' + n + ' gastos') + ' de "' + g.comercio + '" que ' + (n === 1 ? 'está' : 'están') + ' en ' + (g.concepto || 'sin concepto') + ', y recordarlo'
+      : 'Recordar que "' + g.comercio + '" es ' + concepto) + ' para que los próximos extractos se clasifiquen solos.';
+  }
+
+  async function abrirAjuste(id) {
+    mensaje('');
+    mostrar('cargando', 'Abriendo el gasto…');
+    try {
+      ajuste = await llamar('detalleGasto', id);
+      categoriasConceptos = ajuste.categorias;
+      const g = ajuste.gasto;
+      $('aTitulo').textContent = g.comercio || g.descripcion;
+      $('aDetalle').textContent = [g.descripcion, g.fuente, g.medioPago, g.estado !== 'OK' ? g.estado : '']
+        .filter(Boolean).join(' · ') + (g.cashback ? ' · cashback ' + pesos(g.cashback) : '');
+      $('aFecha').value = g.fecha;
+      $('aValor').value = g.valor;
+      $('aNota').value = g.nota || '';
+      $('aTodos').checked = true;
+      $('aNuevo').innerHTML = '';
+      pintarConceptosAjuste(ajuste.conceptos, g.concepto);
+      mostrar('ajuste');
+      window.scrollTo(0, 0);
+    } catch (e) {
+      mostrar('resumen');
+      mensaje(textoError(e), 'error');
+    }
+  }
+
+  $('aConcepto').onchange = e => {
+    if (e.target.value === NUEVO) {
+      e.target.value = '';
+      abrirConceptoNuevo($('aNuevo'), (nombre, lista) => { ajuste.conceptos = lista; pintarConceptosAjuste(lista, nombre); });
+    }
+    actualizarAjuste();
+  };
+
+  async function enviarAjuste(datos, texto) {
+    mostrar('cargando', texto);
+    try {
+      const r = await llamar('ajustarGasto', Object.assign({ id: ajuste.gasto.id, periodo: $('rPeriodo').value }, datos));
+      ajuste = null;
+      pintarResumen(r.resumen);
+      mostrar('resumen');
+      mensaje(r.mensaje, 'ok');
+      window.scrollTo(0, 0);
+    } catch (e) {
+      mostrar('ajuste');
+      mensaje(textoError(e), 'error');
+    }
+  }
+
+  $('aGuardar').onclick = () => {
+    const concepto = $('aConcepto').value;
+    if (!concepto) return mensaje('Elige un concepto.', 'aviso');
+    enviarAjuste({
+      concepto,
+      nota: concepto === 'Otros' ? $('aNota').value : '',
+      fecha: $('aFecha').value,
+      valor: $('aValor').value,
+      aplicarATodos: !$('aCajaTodos').classList.contains('oculto') && $('aTodos').checked,
+    }, 'Guardando el ajuste…');
+  };
+  $('aDescartar').onclick = () => {
+    if (!confirm('¿Descartar este gasto? Deja de contar en el presupuesto y en la hoja queda como Descartado.')) return;
+    enviarAjuste({ descartar: true }, 'Descartando…');
+  };
+  $('aCancelar').onclick = () => { ajuste = null; mensaje(''); mostrar('resumen'); };
 
   // ── Gasto sin factura ──
 
