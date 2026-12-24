@@ -20,6 +20,8 @@ const ACCIONES_API = {
   guardarConcepto: guardarConcepto,
   eliminarConcepto: eliminarConcepto,
   resumenPresupuesto: resumenPresupuesto,
+  detalleGasto: detalleGasto,
+  ajustarGasto: ajustarGasto,
 };
 
 /**

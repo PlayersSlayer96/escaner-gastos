@@ -66,7 +66,10 @@ function resumenPresupuesto(periodo) {
     diasRestantes: enCurso ? Math.max(0, Math.ceil((rango.hasta.getTime() + UN_DIA_MS - hoy.getTime()) / UN_DIA_MS)) : null,
     ingreso: ingreso !== null ? ingreso : valorPorEtiqueta_(celdas, 'Ingreso total'),
     disponible: valorPorEtiqueta_(celdas, 'Neto menos salidas'),
-    sinClasificar: valorPorEtiqueta_(celdas, 'Sin clasificar') || 0,
+    // La suma de la lista: la celda "Sin clasificar" de la hoja puede no incluir estos gastos.
+    sinClasificar: sinClasificarGastos.length
+      ? sinClasificarGastos.reduce(function (t, g) { return t + g.valor; }, 0)
+      : valorPorEtiqueta_(celdas, 'Sin clasificar') || 0,
     porClasificar: gastos.filter(function (g) { return g.estado === 'Por clasificar'; }).length,
     categorias: categorias,
     sinClasificarGastos: sinClasificarGastos,
@@ -86,7 +89,7 @@ function gastosParaResumen_(libro) {
       return {
         orden: i, fecha: g.fecha, fechaPresupuesto: g.fecha, comercio: g.comercio, descripcion: g.descripcion,
         valor: g.valorTotal - g.cashback, medioPago: g.medioPago, categoria: g.categoria, concepto: g.concepto,
-        estado: g.estado, nota: g.nota,
+        estado: g.estado, nota: g.nota, id: idGasto_(g.fecha, g.idDocumento, g.comercio, g.descripcion, g.valorTotal),
       };
     });
   }
@@ -101,6 +104,8 @@ function gastosParaResumen_(libro) {
     fecha: c('Fecha'), presupuesto: c('Fecha presupuesto'), comercio: c('Comercio / destinatario'),
     descripcion: c('Descripción'), valor: c('Valor neto'), medio: c('Medio de pago'),
     categoria: c('Categoría'), concepto: c('Concepto'), estado: c('Estado'),
+    // Para poder ajustar cada gasto desde la app (si faltan, el resumen funciona igual, sin editar).
+    total: encabezado.indexOf('Valor total'), documento: encabezado.indexOf('ID documento'),
   };
   return datos.slice(1)
     .filter(function (v) { return v[col.fecha] instanceof Date && v[col.presupuesto] instanceof Date; })
@@ -109,12 +114,16 @@ function gastosParaResumen_(libro) {
         orden: i, fecha: v[col.fecha], fechaPresupuesto: v[col.presupuesto], comercio: String(v[col.comercio]),
         descripcion: String(v[col.descripcion]), valor: Number(v[col.valor]) || 0, medioPago: String(v[col.medio]),
         categoria: String(v[col.categoria]), concepto: String(v[col.concepto]), estado: String(v[col.estado]), nota: '',
+        id: col.total >= 0 && col.documento >= 0
+          ? idGasto_(v[col.fecha], v[col.documento], v[col.comercio], v[col.descripcion], v[col.total])
+          : '',
       };
     });
 }
 
 function itemGasto_(g) {
   return {
+    id: g.id || '',
     fecha: Utilities.formatDate(g.fecha, zona_(), 'dd/MM'),
     comercio: g.comercio,
     descripcion: g.descripcion,
