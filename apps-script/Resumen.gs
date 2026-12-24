@@ -45,7 +45,8 @@ function resumenPresupuesto(periodo) {
   }).sort(function (a, b) { return b.fecha - a.fecha || b.orden - a.orden; });
 
   const categorias = distribucion_(celdas).map(function (c) {
-    c.conceptos = lineas[c.nombre] || [];
+    const tabla = Object.keys(lineas).filter(function (k) { return mismaCategoria_(k, c.nombre); })[0];
+    c.conceptos = tabla ? lineas[tabla] : [];
     return c;
   });
   const sinClasificarGastos = repartirGastos_(categorias, gastos);
@@ -141,7 +142,7 @@ function itemGasto_(g) {
 function repartirGastos_(categorias, gastos) {
   const sinCategoria = [];
   gastos.forEach(function (g) {
-    const categoria = categorias.filter(function (c) { return c.nombre === g.categoria; })[0];
+    const categoria = categorias.filter(function (c) { return mismaCategoria_(c.nombre, g.categoria); })[0];
     if (!categoria) {
       sinCategoria.push(itemGasto_(g));
       return;
@@ -201,6 +202,16 @@ function criterioConcepto_(formula, celdas) {
   const fila = Number(m[3]) - 1;
   const columna = m[2].charCodeAt(0) - 65;
   return celdas[fila] ? String(celdas[fila][columna]) : '';
+}
+
+/**
+ * La categoría de un gasto puede venir escrita distinto a la del presupuesto ("Gastos Alimentación
+ * y Obligaciones", sin tilde o con un espacio de más). La hoja igual la suma (SUMIFS no distingue
+ * mayúsculas), así que aquí tampoco se distinguen mayúsculas, tildes ni espacios sobrantes.
+ */
+function mismaCategoria_(a, b) {
+  const limpiar = function (t) { return normalizar_(t).replace(/\s+/g, ' '); };
+  return limpiar(a) !== '' && limpiar(a) === limpiar(b);
 }
 
 /** Como SUMIFS de Sheets: sin distinguir mayúsculas y con comodines * y ?. */
