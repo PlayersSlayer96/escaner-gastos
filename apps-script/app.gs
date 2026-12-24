@@ -562,8 +562,10 @@ function instrucciones_(catalogo) {
     '  (negativo si resta, positivo si suma). "total" = lo que realmente se pagó o se cobró a la tarjeta.',
     '  "cuotas" = número de cuotas si el pedido dice que se pagó a cuotas; si no, 1.',
     '- EXTRACTO: una fila por movimiento, con su propia fecha. En "tipo" usa:',
-    '  "ingreso" para entradas de dinero;',
-    '  "transferencia_propia" para dinero enviado entre estas cuentas del mismo titular: ' + cuentas + ';',
+    '  "ingreso" para entradas de dinero, también las que llegan desde otra cuenta del titular;',
+    '  "transferencia_propia" SOLO para salidas que el titular envía a otra de sus propias cuentas (' + cuentas + ').',
+    '    Un envío a otra persona o comercio es "gasto" aunque llegue a una cuenta Bancolombia, Nequi, RappiPay o Dale.',
+    '    Si dudas, usa "gasto".',
     '  "pago_tarjeta" para pagos hacia una tarjeta de crédito (ej. "PAGO TARJETA", "PAGO TC");',
     '  "gasto" para todas las demás salidas (compras, pagos, Bre-B a otras personas o comercios).',
     '- TARJETA DE CRÉDITO: registra SOLO lo que se paga con este extracto, nunca el valor completo de una compra diferida.',
@@ -573,7 +575,9 @@ function instrucciones_(catalogo) {
     '  "fecha" = fecha de la compra. Intereses, cuota de manejo y seguros cobrados aparte son filas "gasto".',
     '  Pagos o abonos que le hiciste a la tarjeta son "pago_tarjeta". El saldo de cuotas futuras NO es una fila.',
     '  "pago_del_mes" = el valor a pagar con este extracto (cuotas del mes, intereses y cargos), NO el pago total de la deuda.',
-    '- En pagos Bre-B o transferencias, pon el nombre del destinatario en "comercio".',
+    '- En pagos Bre-B o transferencias, pon el nombre del destinatario en "comercio" y en "destino" copia, tal como',
+    '  aparece, el celular, la llave Bre-B (ej. "@usuario") o el número de cuenta de destino, con sus asteriscos si',
+    '  viene enmascarado (ej. "*9168"). Si el movimiento no muestra ninguno, deja "destino" vacío.',
     '- Si el gasto no encaja en ningún concepto, usa "Otros" y escribe en "nota" qué es, en 2 a 4 palabras (ej. "regalo cumpleaños", "papelería").',
     '',
     'Responde SOLO con JSON con esta forma:',
@@ -588,6 +592,7 @@ function instrucciones_(catalogo) {
     ' "pago_del_mes": número, solo en tarjeta de crédito,',
     ' "items": [{"fecha": "AAAA-MM-DD", "comercio": "texto", "descripcion": "texto", "cantidad": número,',
     '            "valor_total": número, "concepto": "texto", "nota": "solo si el concepto es Otros, si no vacío",',
+    '            "destino": "celular, llave o cuenta de destino, solo en transferencias; si no, vacío",',
     '            "cuota_actual": número, "cuotas_total": número, "valor_compra": número (estos tres solo en tarjeta),',
     '            "tipo": "gasto", "ingreso", "transferencia_propia" o "pago_tarjeta"}]}',
   ].join('\n');
@@ -634,6 +639,13 @@ function armarPropuesta_(lectura, catalogo, existentes) {
     // En extractos las reglas mandan. En facturas solo ayudan si Gemini no supo el concepto,
     // para no perder la clasificación por producto (D1 vende comida y aseo en la misma factura).
     const regla = buscarRegla_(catalogo.reglas, fila.comercio + ' ' + fila.descripcion);
+    // La IA a veces toma un envío a otra persona por una transferencia propia (p. ej. desde RappiPay a la
+    // cuenta Bancolombia de un tercero). Un movimiento excluido no se puede rescatar en la revisión, así
+    // que sin una regla que lo confirme solo se acepta si el destino es uno de tus celulares, llaves o cuentas.
+    if (fila.tipo === 'transferencia_propia' && !(regla && regla.tipo === 'Transferencia propia') &&
+        !destinoEsPropio_([item.destino, item.comercio, item.descripcion].join(' '), catalogo)) {
+      fila.tipo = 'gasto';
+    }
     if (regla && (!esFactura || fila.concepto === 'Otros')) {
       if (regla.tipo === 'Transferencia propia') fila.tipo = 'transferencia_propia';
       else if (regla.tipo === 'Ignorar') fila.tipo = 'ignorar';
@@ -1060,6 +1072,37 @@ function buscarRegla_(reglas, texto) {
     const patron = r.texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return new RegExp('(^|[^A-Z0-9])' + patron + '([^A-Z0-9]|$)').test(normal);
   })[0] || null;
+}
+
+/**
+ * true si el texto del movimiento muestra uno de tus destinos propios (ajuste "Destinos propios"):
+ * una llave Bre-B como "@usuario", o un celular o número de cuenta. Un número enmascarado ("*9168",
+ * "****1949168") cuenta si coincide con los últimos 4 dígitos. Sin destino propio a la vista, es gasto.
+ * Mientras el ajuste esté vacío no se cambia nada: se respeta lo que diga la IA.
+ */
+function destinoEsPropio_(texto, catalogo) {
+  const propios = String(ajuste_(catalogo, 'Destinos propios (separados por coma)', ''))
+    .split(',').map(function (d) { return d.trim(); }).filter(String);
+  if (!propios.length) return true;
+  const visto = String(texto || '').toLowerCase();
+  // Números enmascarados ("*9168", "****1949168", "xxxx9168") y números cortos sin máscara ("Cta 9168").
+  const enmascarados = (visto.match(/[*x•·]+[\s-]*\d{4,}/g) || []).map(function (t) { return t.replace(/\D/g, ''); });
+  const sueltos = (visto.match(/\d+/g) || []);
+  return propios.some(function (propio) {
+    if (propio.indexOf('@') >= 0) {
+      const llave = propio.toLowerCase().replace(/^@/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return new RegExp('(^|[^a-z0-9._])@' + llave + '(?![a-z0-9_@])').test(visto);
+    }
+    const digitos = propio.replace(/\D/g, '');
+    if (digitos.length < 4) return false;
+    // Completo, aunque venga con espacios o guiones ("314 482 4543") o con el indicativo +57 delante.
+    if (new RegExp('(^|\\D)(57[\\s-]?)?' + digitos.split('').join('[\\s-]?') + '(?!\\d)').test(visto)) return true;
+    const ultimos4 = digitos.slice(-4);
+    // Enmascarado, o un número corto de 4 a 6 dígitos ("Cta 9168"): basta con los últimos 4 dígitos.
+    // Los números largos que no son el tuyo (referencias, aprobaciones) no cuentan.
+    return enmascarados.some(function (n) { return n.slice(-4) === ultimos4; }) ||
+      sueltos.some(function (n) { return n.length >= 4 && n.length <= 6 && n.slice(-4) === ultimos4; });
+  });
 }
 
 function fuenteExtracto_(entidad) {

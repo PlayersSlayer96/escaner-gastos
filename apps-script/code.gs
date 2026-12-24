@@ -85,6 +85,8 @@ const CONFIGURACION_INICIAL = [
   ['Cashback: vigente desde', new Date(2026, 9, 1), 'dd/mm/yyyy'],
   ['Cashback: vigente hasta', new Date(2027, 0, 31), 'dd/mm/yyyy'],
   ['Cuentas propias (separadas por coma)', 'Bancolombia, Nequi, RappiPay, Dale', '@'],
+  // Tus celulares, llaves Bre-B y números de cuenta. Se llenan en la hoja, no aquí: el repositorio es público.
+  ['Destinos propios (separados por coma)', '', '@'],
   ['Días de tolerancia para duplicados', 3, '0'],
 ];
 
