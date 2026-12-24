@@ -233,7 +233,8 @@
     </div>
     <div id="rCategorias"></div>
     <div id="rSinClasificar"></div>
-    <h3 class="grupo">Últimos gastos del periodo</h3>
+    <h3 class="grupo">Últimos gastos registrados</h3>
+    <div class="nota" style="margin:-4px 0 8px">Lo último que guardaste, de cualquier periodo. Al lado ves en cuál cuenta.</div>
     <div id="rUltimos" class="tarjeta"></div>
     <a id="rHoja" class="boton secundario" target="_blank" rel="noopener">Abrir en Google Sheets</a>
   </section>
@@ -656,8 +657,9 @@
 
     $('rUltimos').innerHTML = r.ultimos.length
       ? r.ultimos.map(g => '<div class="linea' + atributosEditable(g) + '><span>' + escapar(g.fecha + ' · ' + (g.comercio || g.descripcion)) +
-          '<br><span class="nota">' + escapar(g.concepto) + '</span></span><span>' + pesos(g.valor) + lapiz(g) + '</span></div>').join('')
-      : '<div class="nota">Todavía no hay gastos en este periodo.</div>';
+          '<br><span class="nota">' + escapar(g.concepto + (g.rappi ? ' · RappiPay' : '') + (g.registrado ? ' · registrado ' + g.registrado : '')) + '</span>' +
+          etiquetasUltimo(g) + '</span><span>' + pesos(g.valor) + lapiz(g) + '</span></div>').join('')
+      : '<div class="nota">Todavía no hay gastos registrados.</div>';
     $('rHoja').href = r.url;
   }
 
@@ -674,6 +676,16 @@
         '<br><span class="nota">' + escapar(g.descripcion + (g.nota ? ' — ' + g.nota : '') + (g.rappi ? ' · RappiPay' : '')) + '</span></span>' +
         '<span>' + pesos(g.valor) + lapiz(g) + '</span></div>').join('') +
       '</details>';
+  }
+
+  /** En qué periodo cuenta un gasto de "Últimos registrados", y su estado si no está OK. */
+  function etiquetasUltimo(g) {
+    if (!g.periodo) return '';
+    const periodo = g.enEstePeriodo
+      ? '<span class="etiqueta e-cb">Cuenta en este periodo</span>'
+      : '<span class="etiqueta e-dup">Cuenta en el periodo ' + escapar(g.periodoTexto) + '</span>';
+    const estado = g.estado && g.estado !== 'OK' ? '<span class="etiqueta e-clas">' + escapar(g.estado) + '</span>' : '';
+    return '<div class="etiquetas">' + periodo + estado + '</div>';
   }
 
   // Cada gasto con id se puede tocar para ajustarlo.

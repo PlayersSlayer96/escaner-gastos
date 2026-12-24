@@ -7,7 +7,8 @@
  * Elegir otro periodo en la app cambia la celda C4 de la hoja (y con ella el Dashboard).
  */
 
-const ULTIMOS_GASTOS = 8;
+// Cuántos de los últimos gastos registrados se muestran (de todos los periodos).
+const ULTIMOS_GASTOS = 15;
 
 /** @param {string=} periodo "Actual" o "2026-11"; vacío = el que tenga la hoja en C4. */
 function resumenPresupuesto(periodo) {
@@ -39,7 +40,8 @@ function resumenPresupuesto(periodo) {
 
   // Los mismos gastos que suma la hoja: por fecha presupuesto dentro del periodo, sin descartados
   // ni duplicados. Del más reciente al más antiguo (por fecha de compra).
-  const gastos = gastosParaResumen_(libro).filter(function (g) {
+  const todos = gastosParaResumen_(libro);
+  const gastos = todos.filter(function (g) {
     return g.fechaPresupuesto >= rango.desde && g.fechaPresupuesto <= rango.hasta &&
       g.estado !== 'Descartado' && g.estado !== 'Posible duplicado';
   }).sort(function (a, b) { return b.fecha - a.fecha || b.orden - a.orden; });
@@ -73,7 +75,7 @@ function resumenPresupuesto(periodo) {
     porClasificar: gastos.filter(function (g) { return g.estado === 'Por clasificar'; }).length,
     categorias: categorias,
     sinClasificarGastos: sinClasificarGastos,
-    ultimos: gastos.slice(0, ULTIMOS_GASTOS).map(itemGasto_),
+    ultimos: ultimosRegistrados_(todos, gastos, rango.clave, hoy),
     url: libro.getUrl() + '#gid=' + hoja.getSheetId(),
   };
 }
@@ -106,6 +108,7 @@ function gastosParaResumen_(libro) {
     categoria: c('Categoría'), concepto: c('Concepto'), estado: c('Estado'),
     // Para poder ajustar cada gasto desde la app (si faltan, el resumen funciona igual, sin editar).
     total: encabezado.indexOf('Valor total'), documento: encabezado.indexOf('ID documento'),
+    registrado: encabezado.indexOf('Registrado'),
   };
   return datos.slice(1)
     .filter(function (v) { return v[col.fecha] instanceof Date && v[col.presupuesto] instanceof Date; })
@@ -114,6 +117,7 @@ function gastosParaResumen_(libro) {
         orden: i, fecha: v[col.fecha], fechaPresupuesto: v[col.presupuesto], comercio: String(v[col.comercio]),
         descripcion: String(v[col.descripcion]), valor: Number(v[col.valor]) || 0, medioPago: String(v[col.medio]),
         categoria: String(v[col.categoria]), concepto: String(v[col.concepto]), estado: String(v[col.estado]), nota: '',
+        registrado: col.registrado >= 0 && v[col.registrado] instanceof Date ? v[col.registrado] : null,
         id: col.total >= 0 && col.documento >= 0
           ? idGasto_(v[col.fecha], v[col.documento], v[col.comercio], v[col.descripcion], v[col.total])
           : '',
@@ -207,6 +211,36 @@ function criterioConcepto_(formula, celdas) {
 function coincideCriterio_(criterio, valor) {
   const patron = String(criterio).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
   return new RegExp('^' + patron + '$', 'i').test(String(valor));
+}
+
+/**
+ * Los últimos gastos que registraste, de cualquier periodo (sin los descartados), y en cuál cuenta
+ * cada uno: con RappiPay una compra de hoy puede contar en el periodo siguiente, y una vieja en este.
+ * Si la hoja no tiene la columna "Registrado", se muestran los últimos del periodo, como antes.
+ */
+function ultimosRegistrados_(todos, delPeriodo, claveElegida, hoy) {
+  const conFecha = todos.filter(function (g) { return g.registrado && g.estado !== 'Descartado'; });
+  const lista = conFecha.length
+    ? conFecha.sort(function (a, b) { return b.registrado - a.registrado || b.orden - a.orden; })
+    : delPeriodo;
+  return lista.slice(0, ULTIMOS_GASTOS).map(function (g) {
+    const item = itemGasto_(g);
+    const clave = periodoDe_(g.fechaPresupuesto);
+    const rango = rangoPeriodo_(clave, hoy);
+    item.registrado = g.registrado ? Utilities.formatDate(g.registrado, zona_(), 'dd/MM HH:mm') : '';
+    item.estado = g.estado;
+    item.periodo = clave;
+    item.enEstePeriodo = clave === claveElegida;
+    item.periodoTexto = 'del ' + Utilities.formatDate(rango.desde, zona_(), 'dd/MM') +
+      ' al ' + Utilities.formatDate(rango.hasta, zona_(), 'dd/MM/yyyy');
+    return item;
+  });
+}
+
+/** Periodo de nómina (clave "2026-12" = del 20/12 al 19/01) en el que cuenta una fecha. */
+function periodoDe_(fecha) {
+  const desde = new Date(fecha.getFullYear(), fecha.getMonth() - (fecha.getDate() >= DIA_NOMINA ? 0 : 1), DIA_NOMINA);
+  return Utilities.formatDate(desde, zona_(), 'yyyy-MM');
 }
 
 /** Periodo de nómina: del 20 al 19. "Actual" depende de la fecha de hoy. */
