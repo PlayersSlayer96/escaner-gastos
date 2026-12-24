@@ -125,9 +125,23 @@ function leerFilasCatalogo_(libro) {
   return filas;
 }
 
-/** Las de la regla 20/20/30/30 y cualquier otra que ya uses en Conceptos (p. ej. "Apartamento Urbano 40"). */
+/**
+ * Las de "DISTRIBUCIÓN AUTOMÁTICA" en Presupuesto Mensual, cualquier otra que ya uses en Conceptos
+ * (p. ej. "Apartamento Urbano 40") y "Sin clasificar". Si no hay presupuesto, las de un tablero nuevo.
+ */
 function categoriasDisponibles_(catalogo) {
-  const lista = CATEGORIAS.slice();
+  let lista = [];
+  try {
+    const hoja = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(HOJA_PRESUPUESTO);
+    if (hoja) {
+      lista = categoriasDelPresupuesto_(hoja.getRange(1, 1, Math.min(hoja.getMaxRows(), 300), 8).getValues())
+        .map(function (c) { return c.nombre; });
+    }
+  } catch (e) {
+    // Sin presupuesto legible se usan las categorías de un tablero nuevo.
+  }
+  if (!lista.length) lista = CATEGORIAS.filter(function (c) { return c !== 'Sin clasificar'; });
+  lista.push('Sin clasificar');
   catalogo.forEach(function (c) { if (c.categoria && lista.indexOf(c.categoria) < 0) lista.push(c.categoria); });
   return lista;
 }

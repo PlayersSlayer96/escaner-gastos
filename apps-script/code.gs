@@ -10,6 +10,8 @@ const HOJA_CONCEPTOS = 'Conceptos';
 const FILAS_CON_FORMATO = 1000;
 
 // Mismos nombres que usa la hoja "Presupuesto Mensual" (regla 20/20/30/30).
+// Solo para crear un tablero nuevo desde cero. En uso, las categorías salen de la hoja:
+// la tabla "DISTRIBUCIÓN AUTOMÁTICA" de Presupuesto Mensual y la columna Categoría de Conceptos.
 const CATEGORIAS = [
   'Gastos alimentación y obligaciones',
   'Ocio y diversión',
@@ -52,18 +54,6 @@ const CONCEPTOS_INICIALES = [
   ['Otros', 'Sin clasificar', 'Lo que no encaja en ningún concepto: describe qué es en la columna Nota'],
 ];
 
-// Conceptos de la primera versión que se unificaron: [anterior → nuevo].
-const CONCEPTOS_RENOMBRADOS = {
-  'Mercado': 'Alimentación',
-  'Tienda de barrio': 'Alimentación',
-  'Gasolina moto': 'Transporte y vehículo',
-  'Transporte': 'Transporte y vehículo',
-  'Salud y farmacia': 'Salud',
-  'Suplementos': 'Salud',
-  'Gimnasio': 'Salud',
-  'Servicios': 'Hogar',
-};
-
 // [Texto a buscar, Tratar como, Concepto, Nota]
 // La app agregará más reglas cada vez que corrijas una clasificación.
 const REGLAS_INICIALES = [
@@ -95,74 +85,8 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('Gastos')
     .addItem('Configurar pestañas', 'configurarPestanas')
-    .addItem('Actualizar ajustes', 'actualizarAjustes')
-    .addItem('Actualizar conceptos', 'actualizarConceptos')
     .addItem('Conectar presupuesto', 'conectarPresupuesto')
     .addToUi();
-}
-
-/**
- * Pasa el tablero a la lista nueva de conceptos sin perder nada:
- * unifica el catálogo (conserva tus conceptos y las categorías que asignaste), cambia los conceptos
- * unificados en las reglas y en los gastos ya registrados, y agrega la columna "Nota".
- * Nunca cambia la categoría de un gasto registrado. Si el catálogo ya está migrado, respeta tus ediciones.
- */
-function actualizarConceptos() {
-  const libro = SpreadsheetApp.getActiveSpreadsheet();
-  const conceptos = libro.getSheetByName(HOJA_CONCEPTOS);
-  const gastos = libro.getSheetByName(HOJA_GASTOS);
-  if (!conceptos || !gastos) throw new Error('Ejecuta primero configurarPestanas.');
-  const renombrar = function (nombre) { return CONCEPTOS_RENOMBRADOS[nombre] || nombre; };
-
-  // 1. Catálogo (A:C): la lista nueva + los conceptos propios que no estaban en la lista original.
-  const nuevos = CONCEPTOS_INICIALES.map(function (c) { return c[0]; });
-  const actuales = conceptos.getRange('A2:C200').getValues().filter(function (f) { return f[0] !== ''; });
-  const yaMigrado = actuales.some(function (f) { return f[0] === 'Alimentación'; });
-  const propios = actuales.filter(function (f) {
-    return !CONCEPTOS_RENOMBRADOS[f[0]] && nuevos.indexOf(f[0]) < 0;
-  });
-  const catalogo = yaMigrado ? actuales : CONCEPTOS_INICIALES.map(function (c) {
-    const actual = actuales.filter(function (f) { return f[0] === c[0]; })[0];
-    return [c[0], actual ? actual[1] : c[1], c[2]];
-  }).concat(propios);
-  conceptos.getRange('A2:C200').clearContent();
-  conceptos.getRange(2, 1, catalogo.length, 3).setValues(catalogo);
-  SpreadsheetApp.flush(); // las listas desplegables deben ver el catálogo nuevo antes de seguir
-
-  // 2. Reglas (columna G): concepto unificado.
-  const reglas = conceptos.getRange('G2:G1000');
-  reglas.setValues(reglas.getValues().map(function (f) { return [renombrar(f[0])]; }));
-
-  // 3. Gastos ya registrados: solo el concepto. La categoría pudo corregirse a mano y no se toca.
-  const columnaConcepto = COLUMNAS_GASTOS.indexOf('Concepto') + 1;
-  const filas = gastos.getLastRow() - 1;
-  let actualizados = 0;
-  if (filas > 0) {
-    gastos.getRange(2, columnaConcepto, filas, 1).getValues().forEach(function (f, i) {
-      const nuevo = renombrar(f[0]);
-      if (nuevo === f[0]) return;
-      gastos.getRange(i + 2, columnaConcepto).setValue(nuevo);
-      actualizados++;
-    });
-  }
-
-  // 4. Columna "Nota" (para describir los gastos en "Otros").
-  const columnaNota = COLUMNAS_GASTOS.indexOf('Nota') + 1;
-  if (gastos.getRange(1, columnaNota).getValue() !== 'Nota') {
-    gastos.getRange(1, 1).copyFormatToRange(gastos, columnaNota, columnaNota, 1, 1);
-    gastos.getRange(1, columnaNota).setValue('Nota');
-    gastos.setColumnWidth(columnaNota, 220);
-  }
-
-  const resultado = '• Catálogo: ' + catalogo.length + ' conceptos (' + propios.length + ' propios conservados).\n' +
-    '• Gastos registrados actualizados: ' + actualizados + '.\n' +
-    '• Columna "Nota" lista.';
-  Logger.log(resultado);
-  try {
-    SpreadsheetApp.getUi().alert('Conceptos actualizados', resultado, SpreadsheetApp.getUi().ButtonSet.OK);
-  } catch (e) {
-    // Sin la hoja abierta no hay dónde mostrar el aviso; el resultado queda en el registro.
-  }
 }
 
 /** Punto de entrada: crea las dos pestañas. */

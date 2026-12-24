@@ -3,7 +3,10 @@
  *
  * Solo lee. Las cifras salen de "Presupuesto Mensual" tal como las muestra la hoja, y el detalle
  * de gastos de "Gastos (todos)" con su columna "Fecha presupuesto" (la regla de RappiPay vive ahí).
- * Cada gasto se pone en la fila del presupuesto cuya fórmula lo suma, así el detalle cuadra.
+ * La hoja es la tabla madre: las categorías salen de "DISTRIBUCIÓN AUTOMÁTICA", los conceptos y su
+ * orden de Conceptos (A:C) y los pagos fijos de Conceptos ("Pago fijo (concepto)", valor y día).
+ * Cada categoría muestra las filas fijas de su tabla (nómina) y una línea por concepto con sus gastos:
+ * juntas suman lo mismo que el SUBTOTAL de la hoja.
  * Elegir otro periodo en la app cambia la celda C4 de la hoja (y con ella el Dashboard).
  */
 
@@ -37,6 +40,12 @@ function resumenPresupuesto(periodo) {
   } catch (e) {
     // Sin las tablas de conceptos el resumen sigue sirviendo con los totales.
   }
+  let catalogo = [];
+  try {
+    catalogo = leerFilasCatalogo_(libro);
+  } catch (e) {
+    // Sin la pestaña Conceptos los conceptos se muestran en el orden de su valor.
+  }
 
   // Los mismos gastos que suma la hoja: por fecha presupuesto dentro del periodo, sin descartados
   // ni duplicados. Del más reciente al más antiguo (por fecha de compra).
@@ -46,16 +55,24 @@ function resumenPresupuesto(periodo) {
       g.estado !== 'Descartado' && g.estado !== 'Posible duplicado';
   }).sort(function (a, b) { return b.fecha - a.fecha || b.orden - a.orden; });
 
+  // De la tabla de cada categoría solo se toman las filas fijas (nómina); los gastos van por concepto.
   const categorias = distribucion_(celdas).map(function (c) {
-    c.conceptos = lineas[c.nombre] || [];
+    c.conceptos = (lineas[c.nombre] || []).filter(function (x) { return x.tipo === 'fija'; });
     return c;
-  });
+  }).concat(categoriasFuera_(catalogo, distribucion_(celdas)));
   const sinClasificarGastos = repartirGastos_(categorias, gastos);
-  // Se muestran las filas con valor o con gastos.
+  const orden = catalogo.map(function (c) { return normalizar_(c.nombre); });
+  const posicion = function (x) {
+    if (x.tipo === 'fija') return -1;
+    const i = orden.indexOf(normalizar_(x.nombre));
+    return i < 0 ? orden.length : i;
+  };
+  // Se muestran las filas con valor o con gastos, en el orden de la tabla madre.
   categorias.forEach(function (c) {
-    c.conceptos = c.conceptos.filter(function (x) { return x.valor || x.gastos.length; }).map(function (x) {
-      return { nombre: x.nombre, valor: x.valor, gastos: x.gastos };
-    });
+    c.conceptos = c.conceptos.filter(function (x) { return x.valor || x.gastos.length; })
+      .sort(function (a, b) { return posicion(a) - posicion(b) || b.valor - a.valor; })
+      .map(function (x) { return { nombre: x.nombre, valor: x.valor, gastos: x.gastos }; });
+    if (c.fuera) c.gastado = c.conceptos.reduce(function (t, x) { return t + x.valor; }, 0);
   });
 
   const enCurso = elegido === 'Actual' || rango.clave === actual;
@@ -76,6 +93,7 @@ function resumenPresupuesto(periodo) {
     categorias: categorias,
     sinClasificarGastos: sinClasificarGastos,
     ultimos: ultimosRegistrados_(todos, gastos, rango.clave, hoy),
+    pagosFijos: pagosFijos_(libro, catalogo, todos, rango, hoy, enCurso),
     url: libro.getUrl() + '#gid=' + hoja.getSheetId(),
   };
 }
@@ -145,7 +163,7 @@ function itemGasto_(g) {
 function repartirGastos_(categorias, gastos) {
   const sinCategoria = [];
   gastos.forEach(function (g) {
-    const categoria = categorias.filter(function (c) { return c.nombre === g.categoria; })[0];
+    const categoria = categorias.filter(function (c) { return normalizar_(c.nombre) === normalizar_(g.categoria); })[0];
     if (!categoria) {
       sinCategoria.push(itemGasto_(g));
       return;
@@ -260,17 +278,109 @@ function rangoPeriodo_(clave, hoy) {
 
 /** Tabla "DISTRIBUCIÓN AUTOMÁTICA": fila de cada categoría con %, asignado y gastado real. */
 function distribucion_(celdas) {
-  return CATEGORIAS.filter(function (c) { return c !== 'Sin clasificar'; }).map(function (nombre) {
-    const fila = celdas.filter(function (f) {
-      return String(f[1]).trim() === nombre && typeof f[2] === 'number' && f[2] <= 1 && typeof f[3] === 'number';
-    })[0];
-    return {
-      nombre: nombre,
-      porcentaje: fila ? fila[2] : 0,
-      asignado: fila ? fila[3] : 0,
-      gastado: fila ? Number(fila[4]) || 0 : 0,
-    };
+  return categoriasDelPresupuesto_(celdas);
+}
+
+/**
+ * Las categorías tal como están en "DISTRIBUCIÓN AUTOMÁTICA" (columnas B:E de Presupuesto Mensual):
+ * las filas entre el encabezado "Categoría" y "TOTAL" que tienen % y monto asignado.
+ * Agregar, quitar o renombrar una categoría ahí la cambia en la app sin tocar el código.
+ */
+function categoriasDelPresupuesto_(celdas) {
+  const inicio = celdas.findIndex(function (f) {
+    return normalizar_(f[1]) === 'CATEGORIA' && /%/.test(String(f[2]));
   });
+  if (inicio < 0) return [];
+  const lista = [];
+  for (let i = inicio + 1; i < celdas.length; i++) {
+    const f = celdas[i];
+    const nombre = String(f[1]).trim();
+    if (normalizar_(nombre) === 'TOTAL') break;
+    if (!nombre || typeof f[2] !== 'number' || f[2] > 1 || typeof f[3] !== 'number') continue;
+    lista.push({ nombre: nombre, porcentaje: f[2], asignado: f[3], gastado: Number(f[4]) || 0 });
+  }
+  return lista;
+}
+
+/**
+ * Categorías de Conceptos que no están en la distribución (p. ej. "Apartamento Urbano 40"):
+ * se muestran aparte, con lo gastado y sin porcentaje. "Sin clasificar" nunca es una de ellas.
+ */
+function categoriasFuera_(catalogo, distribucion) {
+  const dentro = distribucion.map(function (c) { return normalizar_(c.nombre); }).concat(['SIN CLASIFICAR']);
+  const fuera = [];
+  catalogo.forEach(function (c) {
+    if (!c.categoria || dentro.indexOf(normalizar_(c.categoria)) >= 0) return;
+    if (fuera.some(function (x) { return normalizar_(x.nombre) === normalizar_(c.categoria); })) return;
+    fuera.push({ nombre: c.categoria, porcentaje: null, asignado: null, gastado: 0, fuera: true, conceptos: [] });
+  });
+  return fuera;
+}
+
+/**
+ * Pagos fijos del periodo, de la tabla "Pago fijo (concepto) | Valor mensual | Día de pago" de Conceptos.
+ * Un pago está hecho si en el periodo hay gastos con ese concepto (por fecha real de pago, no por la
+ * regla de RappiPay). El nombre puede llevar un detalle después del concepto: "Internet etb" → Internet.
+ */
+function pagosFijos_(libro, catalogo, todos, rango, hoy, enCurso) {
+  const hoja = libro.getSheetByName(HOJA_CONCEPTOS);
+  if (!hoja || hoja.getLastRow() < 2) return [];
+  const datos = hoja.getRange(1, 1, Math.min(hoja.getLastRow(), 200), hoja.getLastColumn()).getValues();
+  const k = datos[0].findIndex(function (t) { return normalizar_(t).indexOf('PAGO FIJO') === 0; });
+  if (k < 0) return [];
+  const nombres = catalogo.map(function (c) { return c.nombre; });
+  const hoyDia = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+
+  const pagos = [];
+  datos.slice(1).forEach(function (f) {
+    const etiqueta = String(f[k]).trim();
+    if (!etiqueta) return;
+    const concepto = conceptoDePagoFijo_(etiqueta, nombres);
+    const valor = Number(f[k + 1]) || 0;
+    const dia = Math.round(Number(f[k + 2]));
+    let vence = null;
+    if (dia >= 1 && dia <= 31) {
+      const base = new Date(rango.desde.getFullYear(), rango.desde.getMonth() + (dia >= DIA_NOMINA ? 0 : 1), 1);
+      const ultimo = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
+      vence = new Date(base.getFullYear(), base.getMonth(), Math.min(dia, ultimo));
+    }
+    const hechos = concepto ? todos.filter(function (g) {
+      return normalizar_(g.concepto) === normalizar_(concepto) && g.fecha >= rango.desde && g.fecha <= rango.hasta &&
+        g.estado !== 'Descartado' && g.estado !== 'Posible duplicado';
+    }) : [];
+    const pagado = hechos.reduce(function (t, g) { return t + g.valor; }, 0);
+    let estado;
+    if (pagado > 0) estado = 'pagado';
+    else if (!enCurso) estado = 'sin registro';
+    else if (vence && hoyDia > vence) estado = 'vencido';
+    else estado = 'pendiente';
+    const ultimoPago = hechos.reduce(function (m, g) { return !m || g.fecha > m ? g.fecha : m; }, null);
+    pagos.push({
+      nombre: etiqueta,
+      concepto: concepto || '',
+      valor: valor,
+      pagado: pagado,
+      estado: estado,
+      vence: vence ? Utilities.formatDate(vence, zona_(), 'dd/MM') : '',
+      dias: vence && estado === 'pendiente' ? Math.round((vence - hoyDia) / UN_DIA_MS) : null,
+      fechaPago: ultimoPago ? Utilities.formatDate(ultimoPago, zona_(), 'dd/MM') : '',
+      _vence: vence ? vence.getTime() : Infinity,
+    });
+  });
+  const prioridad = { vencido: 0, pendiente: 1, 'sin registro': 2, pagado: 3 };
+  return pagos.sort(function (a, b) { return prioridad[a.estado] - prioridad[b.estado] || a._vence - b._vence; })
+    .map(function (p) { delete p._vence; return p; });
+}
+
+/** El concepto de un pago fijo: el mismo nombre o, si no, el concepto con el que empieza ("Internet etb"). */
+function conceptoDePagoFijo_(etiqueta, nombres) {
+  const buscado = normalizar_(etiqueta);
+  const exacto = nombres.filter(function (n) { return normalizar_(n) === buscado; })[0];
+  if (exacto) return exacto;
+  return nombres.filter(function (n) {
+    const nombre = normalizar_(n);
+    return buscado.indexOf(nombre + ' ') === 0;
+  }).sort(function (a, b) { return b.length - a.length; })[0] || '';
 }
 
 /** Valor de la columna C en la fila cuya etiqueta (columna B) empieza con ese texto. */

@@ -78,6 +78,12 @@
   .relleno.alerta { background: #d98a00; }
   .relleno.excedido { background: var(--rojo); }
   .lineas { padding: 0 12px 12px; }
+  .fijos summary { list-style: none; cursor: pointer; }
+  .fijos summary::-webkit-details-marker { display: none; }
+  .fijo-icono { margin-right: 6px; }
+  .fijo-vencido { color: var(--rojo); font-weight: 600; }
+  .fijo-pronto { color: var(--ambar); font-weight: 600; }
+  details.categoria.fuera summary { border-left: 4px solid var(--azul); border-radius: 12px; }
   .linea { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; padding: 6px 0; border-top: 1px solid var(--borde); }
   .linea span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .linea span:last-child { white-space: nowrap; }
@@ -225,6 +231,7 @@
       <div class="tarjeta cifra"><div class="nota">Neto menos salidas</div><strong id="rDisponible"></strong></div>
       <div class="tarjeta cifra"><div class="nota">Ingreso a repartir</div><strong id="rIngreso"></strong></div>
     </div>
+    <div id="rFijos"></div>
     <div id="rCategorias"></div>
     <div id="rSinClasificar"></div>
     <h3 class="grupo">Últimos gastos registrados</h3>
@@ -626,7 +633,17 @@
     $('rDisponible').textContent = r.disponible === null ? '—' : pesos(r.disponible);
     $('rIngreso').textContent = r.ingreso === null ? '—' : pesos(r.ingreso);
 
+    $('rFijos').innerHTML = pagosFijos(r.pagosFijos || []);
+
     $('rCategorias').innerHTML = r.categorias.map(c => {
+      if (c.fuera) {
+        return '<details class="tarjeta categoria fuera"><summary>' +
+          '<div class="fila-cat"><strong>' + escapar(c.nombre) + '</strong><span>' + pesos(c.gastado) + '</span></div>' +
+          '<div class="nota">Fuera del 20/20/30/30: cuenta como gasto, pero no sale de tus bolsillos.</div></summary>' +
+          '<div class="lineas">' + (c.conceptos.length
+            ? c.conceptos.map(lineaConcepto).join('')
+            : '<div class="nota">Sin gastos en este periodo.</div>') + '</div></details>';
+      }
       const uso = c.asignado ? c.gastado / c.asignado * 100 : 0;
       const clase = uso > 100 ? ' excedido' : uso >= 80 ? ' alerta' : '';
       const resta = c.asignado - c.gastado;
@@ -670,6 +687,41 @@
         '<br><span class="nota">' + escapar(g.descripcion + (g.nota ? ' — ' + g.nota : '') + (g.rappi ? ' · RappiPay' : '')) + '</span></span>' +
         '<span>' + pesos(g.valor) + lapiz(g) + '</span></div>').join('') +
       '</details>';
+  }
+
+  /** Tarjeta "Pagos fijos del periodo": lo pendiente arriba, lo pagado plegado debajo. */
+  function pagosFijos(pagos) {
+    if (!pagos.length) return '';
+    const linea = p => {
+      let icono, detalle, clase = '';
+      if (p.estado === 'pagado') {
+        icono = '✅';
+        detalle = 'Pagado' + (p.fechaPago ? ' el ' + p.fechaPago : '') + (p.pagado !== p.valor && p.valor ? ' · ' + pesos(p.pagado) : '');
+      } else if (p.estado === 'vencido') {
+        icono = '⚠️'; clase = 'fijo-vencido';
+        detalle = 'Venció el ' + p.vence + ' y no está registrado';
+      } else if (p.estado === 'sin registro') {
+        icono = '❔';
+        detalle = 'No se registró en este periodo';
+      } else {
+        icono = '⏳'; clase = p.dias !== null && p.dias <= 3 ? 'fijo-pronto' : '';
+        detalle = p.vence
+          ? 'Vence el ' + p.vence + (p.dias === 0 ? ' · hoy' : p.dias === 1 ? ' · mañana' : ' · en ' + p.dias + ' días')
+          : 'Pendiente (sin día de pago)';
+      }
+      return '<div class="linea"><span><span class="fijo-icono">' + icono + '</span>' + escapar(p.nombre) +
+        '<br><span class="nota ' + clase + '">' + escapar(detalle) + (p.concepto ? '' : ' · no encontré su concepto en Conceptos') +
+        '</span></span><span>' + pesos(p.valor) + '</span></div>';
+    };
+    const faltan = pagos.filter(p => p.estado === 'pendiente' || p.estado === 'vencido');
+    const hechos = pagos.filter(p => !(p.estado === 'pendiente' || p.estado === 'vencido'));
+    const total = faltan.reduce((t, p) => t + p.valor, 0);
+    return '<div class="tarjeta fijos"><div class="fila-cat"><strong>Pagos fijos del periodo</strong><span>' +
+      (faltan.length ? 'Faltan ' + pesos(total) : 'Todo pagado 🎉') + '</span></div>' +
+      faltan.map(linea).join('') +
+      (hechos.length ? '<details' + (faltan.length ? '' : ' open') + '><summary class="nota">' +
+        (!faltan.length ? 'Ver detalle' : hechos.length === 1 ? 'Ver el que ya pagaste' : 'Ver los ' + hechos.length + ' que ya pagaste') + '</summary>' +
+        hechos.map(linea).join('') + '</details>' : '') + '</div>';
   }
 
   /** En qué periodo cuenta un gasto de "Últimos registrados", y su estado si no está OK. */

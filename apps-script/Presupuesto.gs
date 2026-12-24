@@ -36,9 +36,6 @@ function conectarPresupuesto() {
   }
 
   const catalogo = conceptos.getRange('A2:B200').getValues().filter(function (f) { return f[0] !== ''; });
-  if (!catalogo.some(function (f) { return f[0] === 'Alimentación'; })) {
-    throw new Error('Primero ejecuta actualizarConceptos.');
-  }
 
   const periodos = listaPeriodos_();
   verificarEstructura_(hoja);
@@ -61,34 +58,30 @@ function presupuestoConectado_(hoja) {
   return hoja.getRange('B4').getValue() === ETIQUETA_PERIODO;
 }
 
-// Las cuatro tablas de categoría, identificadas por el título que tienen encima.
-const TABLAS_CATEGORIA = [
-  { categoria: 'Ahorro', columna: 2, titulo: 'AHORRO' },
-  { categoria: 'Ocio y diversión', columna: 7, titulo: 'OCIO Y DIVERSIÓN' },
-  { categoria: 'Gastos alimentación y obligaciones', columna: 2, titulo: 'GASTOS ALIMENTACIÓN Y OBLIGACIONES' },
-  { categoria: 'Inversión', columna: 7, titulo: 'INVERSIÓN' },
-];
-
 /**
- * Encuentra cada tabla por su título ("AHORRO — 20%"…), su fila "Concepto" y su
- * "SUBTOTAL GASTADO", aunque hayas movido o agregado filas. Solo lee.
+ * Encuentra la tabla de cada categoría de "DISTRIBUCIÓN AUTOMÁTICA" por su título
+ * ("AHORRO — 20%", "GASTOS DEL DÍA A DÍA — 4%"…) en las columnas B o G, con su fila "Concepto" y su
+ * "SUBTOTAL GASTADO", aunque hayas movido o agregado filas. Solo lee. Omite las que no encuentre.
  */
 function ubicarTablas_(hoja) {
   const alto = Math.min(hoja.getMaxRows(), 300);
   const celdas = hoja.getRange(1, 1, alto, 8).getValues();
-  const tablas = TABLAS_CATEGORIA.map(function (t) {
-    const k = t.columna - 1;
-    const patron = new RegExp('^' + normalizar_(t.titulo) + '\\s*[—-]');
-    const titulo = celdas.findIndex(function (f) { return patron.test(normalizar_(f[k])); });
-    if (titulo < 0 || titulo + 1 >= alto || String(celdas[titulo + 1][k]).trim() !== 'Concepto') {
-      throw new Error('no encontré la tabla "' + t.titulo + '" con su fila "Concepto".');
-    }
-    let subtotal = titulo + 2;
-    while (subtotal < alto && String(celdas[subtotal][k]).trim() !== 'SUBTOTAL GASTADO') subtotal++;
-    if (subtotal >= alto) throw new Error('la tabla "' + t.titulo + '" no tiene "SUBTOTAL GASTADO".');
-    // Índices desde 0 → filas desde 1: los datos van entre "Concepto" y "SUBTOTAL GASTADO".
-    return { categoria: t.categoria, columna: t.columna, desde: titulo + 3, hasta: subtotal };
+  const tablas = [];
+  categoriasDelPresupuesto_(celdas).forEach(function (c) {
+    const patron = new RegExp('^' + normalizar_(c.nombre).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[—-]');
+    [2, 7].some(function (columna) {
+      const k = columna - 1;
+      const titulo = celdas.findIndex(function (f) { return patron.test(normalizar_(f[k])); });
+      if (titulo < 0 || titulo + 1 >= alto || String(celdas[titulo + 1][k]).trim() !== 'Concepto') return false;
+      let subtotal = titulo + 2;
+      while (subtotal < alto && String(celdas[subtotal][k]).trim() !== 'SUBTOTAL GASTADO') subtotal++;
+      if (subtotal >= alto) return false;
+      // Índices desde 0 → filas desde 1: los datos van entre "Concepto" y "SUBTOTAL GASTADO".
+      tablas.push({ categoria: c.nombre, columna: columna, desde: titulo + 3, hasta: subtotal });
+      return true;
+    });
   });
+  if (!tablas.length) throw new Error('no encontré las tablas de categoría del presupuesto.');
   return tablas;
 }
 
