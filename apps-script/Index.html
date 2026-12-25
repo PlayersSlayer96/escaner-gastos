@@ -351,6 +351,8 @@
 
   function mensaje(texto, tipo) {
     $('mensaje').innerHTML = texto ? '<div class="mensaje m-' + tipo + '">' + escapar(texto) + '</div>' : '';
+    // En el celular el aviso puede quedar fuera de la pantalla: se lleva la vista hasta él.
+    if (texto) $('mensaje').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
   /** Las fotos se reducen a 2000 px para que suban rápido; los PDF van tal cual. */
@@ -487,6 +489,9 @@
   }
 
   async function guardar() {
+    for (let i = 0; i < propuesta.filas.length; i++) {
+      if (!(await crearConceptoPendiente($('nc' + i)))) return;
+    }
     const incluidas = propuesta.filas.filter(f => f.incluir);
     const esFactura = propuesta.fuente === 'Factura';
     const fecha = $('fechaDoc').value;
@@ -866,21 +871,45 @@
       '<div class="nota ncEstado"></div></div>';
     const q = s => caja.querySelector(s);
     q('.ncNombre').focus();
-    q('.ncCancelar').onclick = () => { caja.innerHTML = ''; };
-    q('.ncCrear').onclick = async () => {
+    q('.ncCancelar').onclick = () => { caja.innerHTML = ''; caja.pendiente = null; };
+    // Crea el concepto. Lo usa el botón "Crear" y también "Guardar" si quedó escrito sin crear.
+    caja.pendiente = async () => {
       const nombre = q('.ncNombre').value.trim().replace(/\s+/g, ' ');
+      if (!nombre) {
+        q('.ncEstado').textContent = 'Escribe el nombre del concepto o toca Cancelar.';
+        throw new Error('sin nombre');
+      }
       q('.ncCrear').disabled = true;
       q('.ncEstado').textContent = 'Creando…';
       try {
         const r = await llamar('guardarConcepto', { original: '', nombre, categoria: q('.ncCategoria').value, incluye: q('.ncIncluye').value });
         categoriasConceptos = r.categorias;
         caja.innerHTML = '';
+        caja.pendiente = null;
         listo(nombre, r.conceptos.map(c => c.nombre));
+        return nombre;
       } catch (e) {
         q('.ncEstado').textContent = textoError(e);
         q('.ncCrear').disabled = false;
+        throw e;
       }
     };
+    q('.ncCrear').onclick = () => caja.pendiente().catch(() => {});
+  }
+
+  /**
+   * Antes de guardar: si quedó abierto el formulario de concepto nuevo, lo crea primero.
+   * Devuelve false (y muestra el porqué junto al formulario) si no se pudo crear.
+   */
+  async function crearConceptoPendiente(caja) {
+    if (!caja || !caja.pendiente) return true;
+    try {
+      await caja.pendiente();
+      return true;
+    } catch (e) {
+      caja.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return false;
+    }
   }
 
   // ── Ajustar un gasto ya guardado (desde el Resumen) ──
@@ -921,7 +950,7 @@
       $('aValor').value = g.valor;
       $('aNota').value = g.nota || '';
       $('aTodos').checked = true;
-      $('aNuevo').innerHTML = '';
+      $('aNuevo').innerHTML = ''; $('aNuevo').pendiente = null;
       pintarConceptosAjuste(ajuste.conceptos, g.concepto);
       mostrar('ajuste');
       window.scrollTo(0, 0);
@@ -954,7 +983,8 @@
     }
   }
 
-  $('aGuardar').onclick = () => {
+  $('aGuardar').onclick = async () => {
+    if (!(await crearConceptoPendiente($('aNuevo')))) return;
     const concepto = $('aConcepto').value;
     if (!concepto) return mensaje('Elige un concepto.', 'aviso');
     enviarAjuste({
@@ -992,7 +1022,7 @@
       categoriasConceptos = r.categorias;
       ['mValor', 'mComercio', 'mDescripcion', 'mMedio', 'mNota'].forEach(id => { $(id).value = ''; });
       $('mFecha').value = hoyISO();
-      $('mNuevo').innerHTML = '';
+      $('mNuevo').innerHTML = ''; $('mNuevo').pendiente = null;
       pintarConceptosManual(r.conceptos.map(c => c.nombre), '');
       mostrar('manual');
       $('mValor').focus();
@@ -1012,6 +1042,7 @@
   };
 
   $('mGuardar').onclick = async () => {
+    if (!(await crearConceptoPendiente($('mNuevo')))) return;
     const datos = {
       fecha: $('mFecha').value,
       valor: $('mValor').value,
