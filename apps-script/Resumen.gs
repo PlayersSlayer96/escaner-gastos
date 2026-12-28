@@ -94,6 +94,7 @@ function resumenPresupuesto(periodo) {
     sinClasificarGastos: sinClasificarGastos,
     ultimos: ultimosRegistrados_(todos, gastos, rango.clave, hoy),
     pagosFijos: pagosFijos_(libro, catalogo, todos, rango, hoy, enCurso),
+    viaje: viajeSeguro_(libro, todos),
     url: libro.getUrl() + '#gid=' + hoja.getSheetId(),
   };
 }
@@ -152,6 +153,7 @@ function itemGasto_(g) {
     concepto: g.concepto,
     nota: g.nota,
     rappi: g.medioPago === 'RappiPay',
+    medioPago: medioPagoParaHoja_(g.medioPago),
     valor: g.valor,
   };
 }
@@ -253,6 +255,15 @@ function ultimosRegistrados_(todos, delPeriodo, claveElegida, hoy) {
       ' al ' + Utilities.formatDate(rango.hasta, zona_(), 'dd/MM/yyyy');
     return item;
   });
+}
+
+/** El viaje activo para el Resumen; si algo falla, el Resumen sigue sin él. */
+function viajeSeguro_(libro, todos) {
+  try {
+    return viajeParaResumen_(libro, todos);
+  } catch (e) {
+    return null;
+  }
 }
 
 /** Periodo de nómina (clave "2026-12" = del 20/12 al 19/01) en el que cuenta una fecha. */

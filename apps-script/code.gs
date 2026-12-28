@@ -20,6 +20,10 @@ const CATEGORIAS = [
   'Sin clasificar',
 ];
 
+// Medios de pago que ofrece la app (lo que se guarda en la columna "Medio de pago").
+// "RappiPay" es la tarjeta de crédito: la hoja corre sus compras al periodo en que se paga.
+const MEDIOS_PAGO = ['Efectivo', 'Dale', 'Bancolombia', 'RappiPay', 'RappiCuenta', 'Nequi'];
+
 const FUENTES = ['Factura', 'Extracto Bancolombia', 'Extracto Nequi', 'Extracto RappiPay', 'Manual'];
 const ESTADOS = ['OK', 'Posible duplicado', 'Por clasificar', 'Descartado'];
 const TIPOS_REGLA = ['Gasto', 'Transferencia propia', 'Ignorar'];

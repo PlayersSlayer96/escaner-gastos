@@ -49,7 +49,7 @@ function detalleGasto(id) {
 /**
  * Guarda el ajuste y devuelve el resumen del periodo ya actualizado.
  * @param {{id: string, periodo: string, descartar: boolean, concepto: string, nota: string,
- *          fecha: string, valor: number, aplicarATodos: boolean}} datos
+ *          fecha: string, valor: number, medioPago: string, aplicarATodos: boolean}} datos
  */
 function ajustarGasto(datos) {
   datos = datos || {};
@@ -133,6 +133,10 @@ function cambiarGasto_(datos) {
   hoja.getRange(g.fila, columnaGasto_('Categoría'), 1, 3)
     .setValues([[concepto.categoria, concepto.nombre, estadoTrasAjuste_(g.estado, esOtros, nota)]]);
   hoja.getRange(g.fila, columnaGasto_('Nota')).setValue(nota);
+  // Medio de pago: solo si la app lo manda y cambió (con RappiPay cambia el periodo en que cuenta).
+  const medio = datos.medioPago === undefined ? null : medioPagoParaHoja_(datos.medioPago);
+  const cambioMedio = medio !== null && medio !== String(g.medioPago || '').trim();
+  if (cambioMedio) hoja.getRange(g.fila, columnaGasto_('Medio de pago')).setValue(medio);
 
   otros.forEach(function (x) {
     hojaDe_(x).getRange(x.fila, columnaGasto_('Categoría'), 1, 3)
@@ -143,6 +147,9 @@ function cambiarGasto_(datos) {
   let texto = 'Listo: "' + (g.comercio || g.descripcion) + '" quedó en ' + concepto.nombre + '.';
   if (otros.length) texto += ' También pasé ' + otros.length + ' gasto(s) más de ese comercio que estaban en ' + anterior + '.';
   if (recordada) texto += ' Los próximos extractos con "' + g.comercio + '" se clasificarán solos.';
+  if (cambioMedio && esRappiPay_(medio)) {
+    texto += ' Pagado con RappiPay: cuenta en el periodo ' + periodoDeFecha_(fechaPresupuestoRappi_(fecha)) + '.';
+  }
   return texto;
 }
 

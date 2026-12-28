@@ -22,6 +22,11 @@ const ACCIONES_API = {
   resumenPresupuesto: resumenPresupuesto,
   detalleGasto: detalleGasto,
   ajustarGasto: ajustarGasto,
+  estadoViajes: estadoViajes,
+  iniciarViaje: iniciarViaje,
+  terminarViaje: terminarViaje,
+  resumenViaje: resumenViaje,
+  cambiarGastoDeViaje: cambiarGastoDeViaje,
 };
 
 /**

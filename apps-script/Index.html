@@ -78,6 +78,11 @@
   .relleno.alerta { background: #d98a00; }
   .relleno.excedido { background: var(--rojo); }
   .lineas { padding: 0 12px 12px; }
+  .viaje-tarjeta { border-left: 4px solid #0f8a6a; }
+  .viaje-tarjeta .boton, .viaje-form .boton { padding: 10px; font-size: 15px; margin: 0; }
+  .viaje-form { margin-top: 10px; }
+  .pildora-viaje { background: #e3f4ea; color: var(--verde); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; font-size: 14px; font-weight: 600; }
+  .mini { border: 1px solid var(--borde); background: #fff; color: var(--azul); border-radius: 99px; padding: 2px 10px; font-size: 12px; font-weight: 600; cursor: pointer; margin-left: 6px; }
   .fijos summary { list-style: none; cursor: pointer; }
   .fijos summary::-webkit-details-marker { display: none; }
   .fijo-icono { margin-right: 6px; }
@@ -117,6 +122,7 @@
   <div id="mensaje"></div>
 
   <section id="inicio">
+    <div id="pildoraViaje"></div>
     <div class="tarjeta">
       <label for="modelo">Modelo de IA</label>
       <div class="fila-modelo">
@@ -169,11 +175,7 @@
       <label for="mDescripcion">Qué compraste</label>
       <input id="mDescripcion" placeholder="Ej.: leche y huevos">
       <label for="mMedio">Medio de pago</label>
-      <input id="mMedio" list="mediosPago" placeholder="Efectivo, Nequi, RappiPay…">
-      <datalist id="mediosPago">
-        <option value="Efectivo"><option value="Bancolombia"><option value="Nequi">
-        <option value="RappiPay"><option value="Dale"><option value="Tarjeta débito">
-      </datalist>
+      <select id="mMedio"></select>
       <label for="mConcepto">Concepto</label>
       <select id="mConcepto"></select>
       <div id="mNuevo"></div>
@@ -198,7 +200,7 @@
       <h2 id="entidad"></h2>
       <div class="dos">
         <div><label>Fuente</label><input id="fuente" readonly></div>
-        <div><label>Medio de pago</label><input id="medioPago"></div>
+        <div><label for="medioPago">Medio de pago</label><select id="medioPago"></select></div>
       </div>
       <div id="campoFecha"><label>Fecha de la factura</label><input id="fechaDoc" type="date"></div>
       <div id="modeloUsado" class="nota"></div>
@@ -231,6 +233,7 @@
       <div class="tarjeta cifra"><div class="nota">Neto menos salidas</div><strong id="rDisponible"></strong></div>
       <div class="tarjeta cifra"><div class="nota">Ingreso a repartir</div><strong id="rIngreso"></strong></div>
     </div>
+    <div id="rViaje"></div>
     <div id="rFijos"></div>
     <div id="rCategorias"></div>
     <div id="rSinClasificar"></div>
@@ -238,6 +241,24 @@
     <div class="nota" style="margin:-4px 0 8px">Lo último que guardaste, de cualquier periodo. Al lado ves en cuál cuenta.</div>
     <div id="rUltimos" class="tarjeta"></div>
     <a id="rHoja" class="boton secundario" target="_blank" rel="noopener">Abrir en Google Sheets</a>
+  </section>
+
+  <section id="viaje" class="oculto">
+    <div class="tarjeta">
+      <label for="vElegir">Viaje</label>
+      <select id="vElegir"></select>
+      <div id="vFechas" class="nota"></div>
+    </div>
+    <div class="dos">
+      <div class="tarjeta cifra"><div class="nota">Gastado en el viaje</div><strong id="vTotal"></strong></div>
+      <div class="tarjeta cifra"><div class="nota">Promedio por día</div><strong id="vPorDia"></strong></div>
+    </div>
+    <h3 class="grupo">Por concepto</h3>
+    <div id="vConceptos" class="tarjeta"></div>
+    <h3 class="grupo">Por medio de pago</h3>
+    <div id="vMedios" class="tarjeta"></div>
+    <div id="vQuitados"></div>
+    <button class="boton secundario" id="vVolver">Volver al resumen</button>
   </section>
 
   <section id="ajuste" class="oculto">
@@ -248,6 +269,8 @@
         <div><label for="aFecha">Fecha</label><input id="aFecha" type="date"></div>
         <div><label for="aValor">Valor</label><input id="aValor" type="number" inputmode="numeric" min="0"></div>
       </div>
+      <label for="aMedio">Medio de pago</label>
+      <select id="aMedio"></select>
       <label for="aConcepto">Concepto</label>
       <select id="aConcepto"></select>
       <div id="aNuevo"></div>
@@ -345,7 +368,7 @@
   }
 
   function mostrar(seccion, texto) {
-    ['inicio', 'cargando', 'revision', 'conceptos', 'resumen', 'manual', 'conectar', 'ajuste'].forEach(s => $(s).classList.toggle('oculto', s !== seccion));
+    ['inicio', 'cargando', 'revision', 'conceptos', 'resumen', 'manual', 'conectar', 'ajuste', 'viaje'].forEach(s => $(s).classList.toggle('oculto', s !== seccion));
     if (texto) $('textoCargando').textContent = texto;
   }
 
@@ -407,7 +430,7 @@
     categoriasConceptos = p.categorias || categoriasConceptos;
     $('entidad').textContent = p.entidad || 'Documento';
     $('fuente').value = p.fuente;
-    $('medioPago').value = p.medioPago || '';
+    $('medioPago').innerHTML = opcionesMedio(p.medioPago);
     $('fechaDoc').value = p.fecha || '';
     $('campoFecha').classList.toggle('oculto', !esFactura);
     $('modeloUsado').textContent = p.modeloUsado ? 'Leído con ' + p.modeloUsado : '';
@@ -638,6 +661,7 @@
     $('rDisponible').textContent = r.disponible === null ? '—' : pesos(r.disponible);
     $('rIngreso').textContent = r.ingreso === null ? '—' : pesos(r.ingreso);
 
+    pintarViajeResumen(r.viaje);
     $('rFijos').innerHTML = pagosFijos(r.pagosFijos || []);
 
     $('rCategorias').innerHTML = r.categorias.map(c => {
@@ -693,6 +717,156 @@
         '<span>' + pesos(g.valor) + lapiz(g) + '</span></div>').join('') +
       '</details>';
   }
+
+  // ── Modo viaje ──
+
+  let viajeResumen = null;   // r.viaje del último resumen: { activo, terminados }
+  let viajesLista = [];      // para el selector del repaso
+  let repaso = null;         // el viaje que se está viendo
+
+  /** Tarjeta del Resumen: el viaje activo, o el botón para activarlo. También la píldora de Escanear. */
+  function pintarViajeResumen(v) {
+    viajeResumen = v || null;
+    const activo = v && v.activo;
+    $('pildoraViaje').innerHTML = activo
+      ? '<div class="pildora-viaje">✈️ Modo viaje: ' + escapar(activo.nombre) + ' · lo que compres desde el ' +
+        escapar(activo.desde.slice(0, 5)) + ' cuenta en el viaje</div>'
+      : '';
+    if (!v) { $('rViaje').innerHTML = ''; return; }
+    $('rViaje').innerHTML = activo
+      ? '<div class="tarjeta viaje-tarjeta"><div class="fila-cat"><strong>✈️ Viaje: ' + escapar(activo.nombre) + '</strong>' +
+        '<span>' + pesos(activo.total) + '</span></div>' +
+        '<div class="nota">Desde el ' + escapar(activo.desde) + ' · ' + activo.dias + (activo.dias === 1 ? ' día' : ' días') +
+        ' · ' + activo.cuantos + (activo.cuantos === 1 ? ' gasto' : ' gastos') + ' · ' + pesos(activo.porDia) + ' por día</div>' +
+        '<div class="dos" style="margin-top:10px"><button class="boton secundario" data-viaje="repaso">Ver repaso</button>' +
+        '<button class="boton secundario" data-viaje="terminar">Terminar viaje</button></div><div id="vForm"></div></div>'
+      : '<div class="tarjeta viaje-tarjeta"><div class="fila-cat"><strong>✈️ Modo viaje</strong><span>apagado</span></div>' +
+        '<div class="nota">¿Vas de viaje? Actívalo y verás cuánto gastas en él, sin sacar nada de tu presupuesto.</div>' +
+        '<div class="dos" style="margin-top:10px"><button class="boton secundario" data-viaje="activar">Activar modo viaje</button>' +
+        (v.terminados ? '<button class="boton secundario" data-viaje="anteriores">Viajes anteriores</button>' : '') +
+        '</div><div id="vForm"></div></div>';
+  }
+
+  $('rViaje').onclick = async e => {
+    const boton = e.target.closest('[data-viaje]');
+    if (!boton) return;
+    const accion = boton.dataset.viaje;
+    const caja = $('vForm');
+    if (accion === 'activar') {
+      caja.innerHTML = '<div class="viaje-form"><label for="vNombre">¿A dónde vas?</label><input id="vNombre" maxlength="40" placeholder="Ej.: Cali">' +
+        '<label for="vDesde">¿Desde cuándo? (puede ser un día que ya pasó)</label><input id="vDesde" type="date" max="' + hoyISO() + '" value="' + hoyISO() + '">' +
+        '<div class="dos" style="margin-top:10px"><button class="boton primario" data-viaje="iniciar">Activar</button>' +
+        '<button class="boton secundario" data-viaje="cerrar">Cancelar</button></div></div>';
+      $('vNombre').focus();
+    } else if (accion === 'terminar') {
+      caja.innerHTML = '<div class="viaje-form"><label for="vHasta">Último día del viaje</label><input id="vHasta" type="date" value="' + hoyISO() + '">' +
+        '<div class="dos" style="margin-top:10px"><button class="boton primario" data-viaje="cerrarViaje">Terminar y ver repaso</button>' +
+        '<button class="boton secundario" data-viaje="cerrar">Cancelar</button></div></div>';
+    } else if (accion === 'cerrar') {
+      caja.innerHTML = '';
+    } else if (accion === 'iniciar') {
+      const datos = { nombre: $('vNombre').value, desde: $('vDesde').value };
+      mostrar('cargando', 'Activando el modo viaje…');
+      try {
+        const texto = await llamar('iniciarViaje', datos);
+        await cargarResumen($('rPeriodo').value);
+        mensaje(texto, 'ok');
+      } catch (err) {
+        mostrar('resumen');
+        mensaje(textoError(err), 'error');
+      }
+    } else if (accion === 'cerrarViaje') {
+      const hasta = $('vHasta').value;
+      mostrar('cargando', 'Cerrando el viaje…');
+      try {
+        const fila = await llamar('terminarViaje', { hasta });
+        await abrirRepaso(fila);
+        mensaje('Viaje terminado. Este es el repaso completo.', 'ok');
+      } catch (err) {
+        mostrar('resumen');
+        mensaje(textoError(err), 'error');
+      }
+    } else if (accion === 'repaso') {
+      abrirRepaso(viajeResumen.activo.fila);
+    } else if (accion === 'anteriores') {
+      abrirRepaso(null);
+    }
+  };
+
+  /** Abre el repaso de un viaje (fila de la pestaña Viajes); sin fila, el más reciente. */
+  async function abrirRepaso(fila) {
+    mensaje('');
+    mostrar('cargando', 'Armando el repaso del viaje…');
+    try {
+      const estado = await llamar('estadoViajes');
+      viajesLista = estado.viajes;
+      const elegida = fila || (viajesLista[0] && viajesLista[0].fila);
+      if (!elegida) throw new Error('Todavía no hay viajes.');
+      const r = estado.activo && estado.activo.fila === elegida ? estado.activo : await llamar('resumenViaje', elegida);
+      pintarRepaso(r);
+      mostrar('viaje');
+      window.scrollTo(0, 0);
+    } catch (err) {
+      mostrar('resumen');
+      mensaje(textoError(err), 'error');
+    }
+  }
+
+  function pintarRepaso(r) {
+    repaso = r;
+    $('vElegir').innerHTML = viajesLista.map(v => '<option value="' + v.fila + '"' + (v.fila === r.fila ? ' selected' : '') + '>' +
+      escapar(v.nombre + (v.activo ? ' (activo)' : ' · ' + v.desde.slice(0, 5) + ' a ' + v.hasta.slice(0, 5))) + '</option>').join('');
+    $('vFechas').textContent = (r.activo ? 'Desde el ' + r.desde + ' · va en ' : 'Del ' + r.desde + ' al ' + r.hasta + ' · ') +
+      r.dias + (r.dias === 1 ? ' día' : ' días') + ' · ' + r.cuantos + (r.cuantos === 1 ? ' gasto' : ' gastos');
+    $('vTotal').textContent = pesos(r.total);
+    $('vPorDia').textContent = pesos(r.porDia);
+    const filaGasto = (g, boton) => '<div class="gasto"><span>' + escapar(g.fecha + ' · ' + (g.comercio || '')) +
+      '<br><span class="nota">' + escapar([g.descripcion !== g.comercio ? g.descripcion : '', g.medioPago, g.motivo || '']
+        .filter(Boolean).join(' · ')) + '</span></span><span>' + pesos(g.valor) + boton + '</span></div>';
+    $('vConceptos').innerHTML = r.conceptos.length
+      ? r.conceptos.map(c => '<details class="detalle"><summary class="linea"><span>' + escapar(c.nombre) +
+          ' <span class="nota">(' + c.gastos.length + ')</span><span class="flecha">›</span></span><span>' + pesos(c.valor) +
+          '</span></summary>' + c.gastos.map(g => filaGasto(g, g.id
+            ? '<button class="mini" data-quitar="' + escapar(g.id) + '">Quitar</button>' : '')).join('') + '</details>').join('')
+      : '<div class="nota">Todavía no hay gastos en este viaje.</div>';
+    $('vMedios').innerHTML = r.medios.length
+      ? r.medios.map(m => '<div class="linea"><span>' + escapar(m.nombre) + ' <span class="nota">' +
+          Math.round(m.valor / (r.total || 1) * 100) + '%</span></span><span>' + pesos(m.valor) + '</span></div>').join('')
+      : '<div class="nota">—</div>';
+    $('vQuitados').innerHTML = r.quitados.length
+      ? '<details class="tarjeta detalle" style="padding:12px"><summary class="nota">No cuentan en el viaje (' + r.quitados.length +
+        ') ›</summary>' + r.quitados.map(g => filaGasto(g, g.puedeIncluir
+          ? '<button class="mini" data-incluir="' + escapar(g.id) + '">Incluir</button>' : '')).join('') + '</details>'
+      : '';
+  }
+
+  $('vElegir').onchange = async e => {
+    mostrar('cargando', 'Armando el repaso del viaje…');
+    try {
+      pintarRepaso(await llamar('resumenViaje', Number(e.target.value)));
+    } catch (err) {
+      mensaje(textoError(err), 'error');
+    }
+    mostrar('viaje');
+  };
+
+  $('viaje').onclick = async e => {
+    const boton = e.target.closest('[data-quitar], [data-incluir]');
+    if (!boton || !repaso) return;
+    e.preventDefault();
+    const quitar = boton.hasAttribute('data-quitar');
+    boton.disabled = true;
+    boton.textContent = '…';
+    try {
+      pintarRepaso(await llamar('cambiarGastoDeViaje', { fila: repaso.fila, id: boton.dataset.quitar || boton.dataset.incluir, quitar }));
+    } catch (err) {
+      boton.disabled = false;
+      boton.textContent = quitar ? 'Quitar' : 'Incluir';
+      mensaje(textoError(err), 'error');
+    }
+  };
+
+  $('vVolver').onclick = () => cargarResumen($('rPeriodo').value);
 
   /** Tarjeta "Pagos fijos del periodo": lo pendiente arriba, lo pagado plegado debajo. */
   function pagosFijos(pagos) {
@@ -860,6 +1034,41 @@
     return opciones(lista, elegido) + '<option value="' + NUEVO + '">＋ Nuevo concepto…</option>';
   }
 
+  // ── Medios de pago: [lo que se guarda en la hoja, lo que ve la persona] ──
+  // "RappiPay" es la tarjeta de crédito: la hoja corre sus compras al periodo en que se paga.
+  const MEDIOS_PAGO = [
+    ['Efectivo', 'Efectivo'],
+    ['Dale', 'Dale!'],
+    ['Bancolombia', 'Bancolombia'],
+    ['RappiPay', 'RappiPay (tarjeta de crédito)'],
+    ['RappiCuenta', 'RappiCuenta (tarjeta débito)'],
+    ['Nequi', 'Nequi'],
+  ];
+
+  /** Igual que medioPagoParaHoja_ del servidor: lleva lo que diga la factura a una opción de la lista. */
+  function medioCanonico(texto) {
+    const original = String(texto || '').trim().replace(/\s+/g, ' ');
+    const t = original.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+    if (!t) return '';
+    if (/RAPPI/.test(t)) return /CUENTA|DEBITO/.test(t) ? 'RappiCuenta' : 'RappiPay';
+    if (/CREDITO/.test(t)) return original;
+    if (/EFECTIVO|CASH/.test(t)) return 'Efectivo';
+    if (/DALE/.test(t)) return 'Dale';
+    if (/NEQUI/.test(t)) return 'Nequi';
+    if (/BANCOLOMBIA/.test(t)) return 'Bancolombia';
+    return original;
+  }
+
+  /** Opciones del desplegable; un valor viejo que no está en la lista se conserva como opción. */
+  function opcionesMedio(actual) {
+    const elegido = medioCanonico(actual);
+    const lista = MEDIOS_PAGO.slice();
+    if (elegido && !lista.some(m => m[0] === elegido)) lista.push([elegido, elegido + ' (como estaba)']);
+    return '<option value=""' + (elegido ? '' : ' selected') + '>Elige el medio de pago…</option>' +
+      lista.map(m => '<option value="' + escapar(m[0]) + '"' + (m[0] === elegido ? ' selected' : '') + '>' +
+        escapar(m[1]) + '</option>').join('');
+  }
+
   /** Mini formulario dentro de "caja". Al crear llama listo(nombre, listaDeNombres). */
   function abrirConceptoNuevo(caja, listo) {
     caja.innerHTML = '<div class="nuevo-concepto">' +
@@ -944,7 +1153,8 @@
       categoriasConceptos = ajuste.categorias;
       const g = ajuste.gasto;
       $('aTitulo').textContent = g.comercio || g.descripcion;
-      $('aDetalle').textContent = [g.descripcion, g.fuente, g.medioPago, g.estado !== 'OK' ? g.estado : '']
+      $('aMedio').innerHTML = opcionesMedio(g.medioPago);
+      $('aDetalle').textContent = [g.descripcion, g.fuente, g.estado !== 'OK' ? g.estado : '']
         .filter(Boolean).join(' · ') + (g.cashback ? ' · cashback ' + pesos(g.cashback) : '');
       $('aFecha').value = g.fecha;
       $('aValor').value = g.valor;
@@ -992,6 +1202,7 @@
       nota: concepto === 'Otros' ? $('aNota').value : '',
       fecha: $('aFecha').value,
       valor: $('aValor').value,
+      medioPago: $('aMedio').value,
       aplicarATodos: !$('aCajaTodos').classList.contains('oculto') && $('aTodos').checked,
     }, 'Guardando el ajuste…');
   };
@@ -1020,7 +1231,8 @@
     try {
       const r = await llamar('listarConceptos');
       categoriasConceptos = r.categorias;
-      ['mValor', 'mComercio', 'mDescripcion', 'mMedio', 'mNota'].forEach(id => { $(id).value = ''; });
+      ['mValor', 'mComercio', 'mDescripcion', 'mNota'].forEach(id => { $(id).value = ''; });
+      $('mMedio').innerHTML = opcionesMedio('');
       $('mFecha').value = hoyISO();
       $('mNuevo').innerHTML = ''; $('mNuevo').pendiente = null;
       pintarConceptosManual(r.conceptos.map(c => c.nombre), '');

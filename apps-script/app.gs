@@ -117,13 +117,30 @@ function guardarGastos(datos) {
   };
 }
 
-// Igual que la hoja: cualquier medio de pago que diga "rappi" queda "RappiPay".
+// La tarjeta de crédito RappiPay: la hoja corre sus compras al periodo en que se paga la tarjeta
+// (columna R de Gastos (todos), solo si el medio dice exactamente "RappiPay").
+// RappiCuenta (la cuenta y su tarjeta débito) es dinero que sale de una vez: no es RappiPay.
 function esRappiPay_(medioPago) {
-  return /RAPPI/.test(normalizar_(medioPago));
+  const texto = normalizar_(medioPago);
+  return /RAPPI/.test(texto) && !/CUENTA|DEBITO/.test(texto);
 }
 
+/**
+ * Lleva lo que diga la factura, el extracto o la app a una de las opciones de MEDIOS_PAGO
+ * ("efectivo " → Efectivo, "Bre-b bancolombia" → Bancolombia, "RappiCard" → RappiPay…).
+ * Lo que no reconoce (p. ej. otra tarjeta de crédito) se guarda tal cual, sin espacios de más.
+ */
 function medioPagoParaHoja_(medioPago) {
-  return esRappiPay_(medioPago) ? 'RappiPay' : String(medioPago || '');
+  const original = String(medioPago || '').trim().replace(/\s+/g, ' ');
+  const texto = normalizar_(original);
+  if (!texto) return '';
+  if (/RAPPI/.test(texto)) return esRappiPay_(original) ? 'RappiPay' : 'RappiCuenta';
+  if (/CREDITO/.test(texto)) return original;
+  if (/EFECTIVO|CASH/.test(texto)) return 'Efectivo';
+  if (/DALE/.test(texto)) return 'Dale';
+  if (/NEQUI/.test(texto)) return 'Nequi';
+  if (/BANCOLOMBIA/.test(texto)) return 'Bancolombia';
+  return original;
 }
 
 /**
@@ -732,7 +749,7 @@ function armarPropuesta_(lectura, catalogo, existentes) {
     fuente: fuente,
     entidad: entidad,
     fecha: esFactura ? String(lectura.fecha || '') : '',
-    medioPago: medioPago,
+    medioPago: medioPagoParaHoja_(medioPago), // la app lo muestra en su lista de medios de pago
     filas: filas,
     excluidos: excluidos,
     avisos: avisos,
