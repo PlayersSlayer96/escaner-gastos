@@ -13,6 +13,19 @@
   header { background: var(--azul); color: #fff; padding: 16px; }
   header h1 { margin: 0; font-size: 20px; }
   header p { margin: 4px 0 0; font-size: 13px; opacity: .85; }
+  .cabeza { display: flex; align-items: center; justify-content: space-between; gap: 8px; max-width: 640px; margin: 0 auto; }
+  .acciones { display: flex; gap: 8px; flex: none; }
+  .accion { width: 44px; height: 44px; border-radius: 12px; border: 0; background: rgba(255,255,255,.16); color: #fff; font-size: 21px; cursor: pointer; }
+  .accion:active, .accion[aria-expanded="true"] { background: rgba(255,255,255,.32); }
+  .menu-camara { max-width: 640px; margin: 12px auto 0; background: #fff; color: var(--texto); border-radius: 12px; padding: 12px; }
+  .menu-camara .boton { margin-bottom: 8px; }
+  .menu-camara .nota { text-align: center; }
+  .saldos-grafico { display: flex; justify-content: center; margin: 8px 0 4px; }
+  .saldos-grafico text { font-family: inherit; }
+  .muestra { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; flex: none; }
+  .cuenta-nombre { display: flex; align-items: baseline; min-width: 0; }
+  .texto-rojo-suave { color: var(--rojo); }
+  .nota.texto-ambar { color: var(--ambar); }
   main { padding: 16px; max-width: 640px; margin: 0 auto; }
   label { display: block; font-size: 12px; color: var(--suave); margin: 8px 0 2px; }
   input, select { width: 100%; padding: 10px; font-size: 16px; border: 1px solid var(--borde); border-radius: 8px; background: #fff; color: var(--texto); }
@@ -109,20 +122,33 @@
 </head>
 <body>
 <header>
-  <h1>Escáner de gastos</h1>
-  <p>Facturas en foto · Extractos en PDF</p>
+  <div class="cabeza">
+    <div><h1>Escáner de gastos</h1><p>Facturas en foto · Extractos en PDF</p></div>
+    <div class="acciones">
+      <button class="accion" id="btnCamara" aria-label="Escanear una factura o un extracto" aria-expanded="false">📷</button>
+      <button class="accion" id="btnNuevo" aria-label="Registrar un gasto sin factura">＋</button>
+      <button class="accion" id="btnAjustes" aria-label="Ajustes">⚙️</button>
+    </div>
+  </div>
+  <div id="menuCamara" class="menu-camara oculto">
+    <div id="mcRevision"></div>
+    <label class="boton primario" for="camara">📷 Tomar foto de factura</label>
+    <input id="camara" class="oculto" type="file" accept="image/*" capture="environment">
+    <label class="boton secundario" for="archivo">📄 Subir PDF o imagen (extractos)</label>
+    <input id="archivo" class="oculto" type="file" accept="image/*,application/pdf">
+    <div class="nota" id="mcPegar">En el computador: Ctrl+V pega una captura, o arrastra a la ventana una imagen o un PDF.</div>
+  </div>
 </header>
 <nav class="pestanas">
-  <button class="pestana" id="tabResumen">📊 Resumen</button>
-  <button class="pestana activa" id="tabEscanear">📷 Escanear</button>
+  <button class="pestana activa" id="tabResumen">📊 Resumen</button>
   <button class="pestana" id="tabConceptos">🏷️ Conceptos</button>
 </nav>
 
 <main>
   <div id="mensaje"></div>
 
-  <section id="inicio">
-    <div id="pildoraViaje"></div>
+  <section id="inicio" class="oculto">
+    <h3 class="grupo" style="margin-top:0">⚙️ Ajustes</h3>
     <div class="tarjeta">
       <label for="modelo">Modelo de IA</label>
       <div class="fila-modelo">
@@ -132,14 +158,8 @@
       </div>
       <div id="estadoModelo" class="nota"></div>
     </div>
-    <label class="boton primario" for="camara">📷 Tomar foto de factura</label>
-    <input id="camara" class="oculto" type="file" accept="image/*" capture="environment">
-    <label class="boton secundario" for="archivo">📄 Subir PDF o imagen</label>
-    <input id="archivo" class="oculto" type="file" accept="image/*,application/pdf">
-    <button class="boton secundario" id="pegar">📋 Pegar captura</button>
-    <button class="boton secundario" id="mAbrir">✍️ Registrar gasto sin factura</button>
-    <div class="nota" style="text-align:center">En el computador también puedes pegar una captura con Ctrl+V o arrastrar aquí una imagen o un PDF.</div>
-    <button class="boton texto-rojo oculto" id="abrirConexion" style="color:var(--suave);font-size:14px">⚙️ Conexión con tu hoja</button>
+    <button class="boton secundario oculto" id="abrirConexion">🔗 Conexión con tu hoja</button>
+    <button class="boton secundario" id="ajVolver">Volver al resumen</button>
   </section>
 
   <section id="conectar" class="oculto">
@@ -164,6 +184,7 @@
   </section>
 
   <section id="manual" class="oculto">
+    <div class="pildora-slot"></div>
     <div class="tarjeta">
       <h2>Gasto sin factura</h2>
       <div class="dos">
@@ -196,6 +217,7 @@
   </section>
 
   <section id="revision" class="oculto">
+    <div class="pildora-slot"></div>
     <div class="tarjeta">
       <h2 id="entidad"></h2>
       <div class="dos">
@@ -221,6 +243,7 @@
   </section>
 
   <section id="resumen" class="oculto">
+    <div id="rSaldos"></div>
     <div class="tarjeta">
       <label for="rPeriodo">Periodo de nómina</label>
       <div class="fila-modelo">
@@ -369,6 +392,9 @@
 
   function mostrar(seccion, texto) {
     ['inicio', 'cargando', 'revision', 'conceptos', 'resumen', 'manual', 'conectar', 'ajuste', 'viaje'].forEach(s => $(s).classList.toggle('oculto', s !== seccion));
+    $('tabResumen').classList.toggle('activa', seccion === 'resumen' || seccion === 'viaje');
+    $('tabConceptos').classList.toggle('activa', seccion === 'conceptos');
+    cerrarMenuCamara();
     if (texto) $('textoCargando').textContent = texto;
   }
 
@@ -419,7 +445,7 @@
       pintarRevision();
       mostrar('revision');
     } catch (e) {
-      mostrar('inicio');
+      volverAlResumen();
       mensaje(textoError(e), 'error');
     }
   }
@@ -543,7 +569,7 @@
         })),
       });
       propuesta = null;
-      mostrar('inicio');
+      await volverAlResumen(true);
       let texto = 'Listo: guardé ' + r.guardadas + ' gasto(s) por ' + pesos(r.total) + '.';
       if (r.cashback) texto += ' Cashback Dale estimado: ' + pesos(r.cashback) + '.';
       if (r.reglasNuevas) texto += ' Aprendí ' + r.reglasNuevas + ' regla(s) nueva(s) para la próxima vez.';
@@ -562,7 +588,7 @@
     const id = propuesta.archivoId;
     propuesta = null;
     mensaje('');
-    mostrar('inicio');
+    volverAlResumen();
     try { await llamar('descartarDocumento', id); } catch (e) { /* el archivo puede borrarse a mano en Drive */ }
   }
 
@@ -627,18 +653,52 @@
   // ── Pestañas ──
 
   function verPestana(nombre) {
-    $('tabResumen').classList.toggle('activa', nombre === 'resumen');
-    $('tabEscanear').classList.toggle('activa', nombre === 'escanear');
-    $('tabConceptos').classList.toggle('activa', nombre === 'conceptos');
     mensaje('');
     if (nombre === 'conceptos') cargarConceptos();
-    else if (nombre === 'resumen') cargarResumen();
-    else mostrar(propuesta ? 'revision' : 'inicio'); // una revisión a medias no se pierde
+    else cargarResumen();
   }
 
   $('tabResumen').onclick = () => verPestana('resumen');
-  $('tabEscanear').onclick = () => verPestana('escanear');
   $('tabConceptos').onclick = () => verPestana('conceptos');
+
+  let resumenCargado = false;
+
+  /** La pantalla de inicio es el Resumen. Con recargar (o si nunca se cargó) se leen las cifras de nuevo. */
+  async function volverAlResumen(recargar) {
+    if (recargar || !resumenCargado) await cargarResumen(resumenCargado ? $('rPeriodo').value : '');
+    else mostrar('resumen');
+  }
+
+  // ── Botones de arriba: 📷 escanear, ＋ gasto sin factura, ⚙️ ajustes ──
+
+  function cerrarMenuCamara() {
+    $('menuCamara').classList.add('oculto');
+    $('btnCamara').setAttribute('aria-expanded', 'false');
+  }
+
+  $('btnCamara').onclick = e => {
+    e.stopPropagation();
+    const abrir = $('menuCamara').classList.contains('oculto');
+    if (!abrir) return cerrarMenuCamara();
+    // Una revisión a medias no se pierde: se puede retomar desde aquí.
+    $('mcRevision').innerHTML = propuesta && $('revision').classList.contains('oculto')
+      ? '<button class="boton secundario" id="mcSeguir">↩️ Seguir con la revisión sin guardar</button>' : '';
+    $('menuCamara').classList.remove('oculto');
+    $('btnCamara').setAttribute('aria-expanded', 'true');
+  };
+  $('menuCamara').onclick = e => {
+    e.stopPropagation();
+    if (e.target.id === 'mcSeguir') { mensaje(''); mostrar('revision'); }
+  };
+  document.addEventListener('click', e => {
+    if (!$('menuCamara').classList.contains('oculto') && !e.target.closest('header')) cerrarMenuCamara();
+  });
+  // En el celular no hay Ctrl+V: allá se usa el menú Compartir.
+  if (window.matchMedia && matchMedia('(pointer: coarse)').matches) $('mcPegar').classList.add('oculto');
+
+  $('btnNuevo').onclick = () => abrirManual();
+  $('btnAjustes').onclick = () => { mensaje(''); mostrar('inicio'); };
+  $('ajVolver').onclick = () => { mensaje(''); volverAlResumen(); };
 
   // ── Resumen del periodo (las mismas cifras de Presupuesto Mensual) ──
 
@@ -661,6 +721,8 @@
     $('rDisponible').textContent = r.disponible === null ? '—' : pesos(r.disponible);
     $('rIngreso').textContent = r.ingreso === null ? '—' : pesos(r.ingreso);
 
+    resumenCargado = true;
+    pintarSaldos(r.saldos);
     pintarViajeResumen(r.viaje);
     $('rFijos').innerHTML = pagosFijos(r.pagosFijos || []);
 
@@ -718,6 +780,113 @@
       '</details>';
   }
 
+  // ── Saldos por cuenta: cuánto tienes hoy y dónde ──
+
+  // Cada cuenta conserva siempre su color (no cambia si otra cuenta queda en cero).
+  const COLOR_CUENTA = { Bancolombia: '#257de0', Nequi: '#f47230', Dale: '#00b894', RappiCuenta: '#f2a600', Efectivo: '#ee7fac' };
+  const conSigno = v => (v < 0 ? '−' : '') + pesos(Math.abs(v));
+  let saldos = null;
+
+  /** Dona: cada cuenta con saldo positivo es una porción, con 2 px de separación; el total va en el centro. */
+  function dona(cuentas, total) {
+    const positivas = cuentas.filter(c => c.actual > 0);
+    const suma = positivas.reduce((t, c) => t + c.actual, 0);
+    const r = 62, C = 2 * Math.PI * r, separacion = positivas.length > 1 ? 2 : 0;
+    let recorrido = 0;
+    const porciones = positivas.map(c => {
+      const largo = c.actual / suma * C;
+      const arco = '<circle cx="80" cy="80" r="' + r + '" fill="none" stroke="' + COLOR_CUENTA[c.cuenta] + '" stroke-width="22"' +
+        ' stroke-dasharray="' + Math.max(largo - separacion, 0.5).toFixed(2) + ' ' + C.toFixed(2) + '"' +
+        ' stroke-dashoffset="' + (-recorrido).toFixed(2) + '" transform="rotate(-90 80 80)">' +
+        '<title>' + escapar(c.etiqueta + ': ' + pesos(c.actual) + ' (' + Math.round(c.actual / suma * 100) + '%)') + '</title></circle>';
+      recorrido += largo;
+      return arco;
+    }).join('');
+    return '<svg viewBox="0 0 160 160" width="170" height="170" role="img" aria-label="' +
+      escapar('Tu dinero por cuenta: ' + positivas.map(c => c.etiqueta + ' ' + pesos(c.actual)).join(', ')) + '">' +
+      (porciones || '<circle cx="80" cy="80" r="' + r + '" fill="none" stroke="#dde3ea" stroke-width="22"/>') +
+      '<text x="80" y="76" text-anchor="middle" font-size="11" fill="#66727f">Tienes</text>' +
+      '<text x="80" y="95" text-anchor="middle" font-size="' + (Math.abs(total) >= 1e8 ? 15 : 17) + '" font-weight="700" fill="#1d2733">' +
+      escapar(conSigno(total)) + '</text></svg>';
+  }
+
+  function pintarSaldos(s) {
+    saldos = s || null;
+    if (!s) { $('rSaldos').innerHTML = ''; return; }
+    if (!s.configurado) {
+      $('rSaldos').innerHTML = '<div class="tarjeta"><div class="fila-cat"><strong>💰 Tu dinero hoy</strong></div>' +
+        '<div class="nota">Escribe una vez cuánto tienes en cada cuenta y la app te va restando los gastos que registres. ' +
+        'Verás en un gráfico dónde está tu plata.</div>' +
+        '<button class="boton secundario" style="margin:10px 0 0;padding:10px;font-size:15px" data-saldos="editar">Escribir mis saldos</button>' +
+        '<div id="sForm"></div></div>';
+      return;
+    }
+    const dinero = s.cuentas.filter(c => c.tipo === 'Dinero');
+    const suma = dinero.filter(c => c.actual > 0).reduce((t, c) => t + c.actual, 0);
+    const filas = dinero.map(c => {
+      if (!c.configurada) {
+        return '<div class="linea"><span class="cuenta-nombre"><span class="muestra" style="background:' + COLOR_CUENTA[c.cuenta] + ';opacity:.35"></span>' +
+          escapar(c.etiqueta) + '</span><span class="nota" style="margin:0">sin saldo</span></div>';
+      }
+      const detalle = [];
+      if (c.gastos) detalle.push('−' + pesos(c.gastado) + ' en ' + c.gastos + (c.gastos === 1 ? ' gasto' : ' gastos') + ' desde el ' + c.actualizado.slice(0, 5));
+      const viejo = c.dias >= 7;
+      if (viejo) detalle.push('actualizado hace ' + c.dias + ' días');
+      return '<div class="linea"><span><span class="cuenta-nombre"><span class="muestra" style="background:' + COLOR_CUENTA[c.cuenta] + '"></span>' +
+        escapar(c.etiqueta) + (c.actual > 0 && suma ? ' <span class="nota" style="margin:0 0 0 6px">' + Math.round(c.actual / suma * 100) + '%</span>' : '') + '</span>' +
+        (detalle.length ? '<span class="nota' + (viejo ? ' texto-ambar' : '') + '" style="display:block;margin:2px 0 0 16px">' + escapar(detalle.join(' · ')) + '</span>' : '') +
+        '</span><span' + (c.actual < 0 ? ' class="texto-rojo-suave"' : '') + '>' + escapar(conSigno(c.actual)) + '</span></div>';
+    }).join('');
+    const rappi = s.cuentas.find(c => c.tipo === 'Deuda');
+    const deuda = rappi && rappi.configurada
+      ? '<div class="linea" style="border-top:2px solid var(--borde)"><span>💳 RappiPay por pagar' +
+        (rappi.gastos ? '<span class="nota" style="display:block;margin:2px 0 0">+' + pesos(rappi.gastado) + ' en compras desde el ' + rappi.actualizado.slice(0, 5) + '</span>' : '') +
+        '</span><strong>' + escapar(pesos(rappi.actual)) + '</strong></div>'
+      : '';
+    $('rSaldos').innerHTML = '<div class="tarjeta"><div class="fila-cat"><strong>💰 Tu dinero hoy</strong>' +
+      '<button class="mini" data-saldos="editar">Actualizar saldos</button></div>' +
+      '<div class="saldos-grafico">' + dona(dinero.filter(c => c.configurada), s.total) + '</div>' + filas + deuda +
+      '<div class="nota">La app resta los gastos que registras. La nómina que entra o la plata que mueves entre cuentas no la ve: ' +
+      'en esos casos toca "Actualizar saldos".</div><div id="sForm"></div></div>';
+  }
+
+  function formularioSaldos() {
+    const campo = c => {
+      const valor = c.configurada ? String(c.actual) : '';
+      const nombre = c.tipo === 'Deuda' ? 'RappiPay: ¿cuánto debes hoy?' : c.etiqueta;
+      return '<div><label for="s_' + c.cuenta + '">' + escapar(nombre) + '</label><input id="s_' + c.cuenta + '" data-cuenta="' + c.cuenta +
+        '" data-antes="' + valor + '" inputmode="numeric" placeholder="0" value="' + valor + '"></div>';
+    };
+    $('sForm').innerHTML = '<div class="viaje-form"><div class="nota">Escribe lo que ves hoy en cada app. Las que no cambies siguen igual.</div>' +
+      '<div class="dos">' + saldos.cuentas.map(campo).join('') + '</div>' +
+      '<div class="dos" style="margin-top:10px"><button class="boton primario" data-saldos="guardar">Guardar saldos</button>' +
+      '<button class="boton secundario" data-saldos="cerrar">Cancelar</button></div></div>';
+  }
+
+  $('rSaldos').onclick = async e => {
+    const boton = e.target.closest('[data-saldos]');
+    if (!boton) return;
+    const accion = boton.dataset.saldos;
+    if (accion === 'editar') return formularioSaldos();
+    if (accion === 'cerrar') { $('sForm').innerHTML = ''; return; }
+    const cambios = {};
+    $('sForm').querySelectorAll('input[data-cuenta]').forEach(x => {
+      const limpio = x.value.replace(/[$\s.]/g, '');
+      if (limpio !== x.dataset.antes.replace(/[$\s.]/g, '') && limpio !== '') cambios[x.dataset.cuenta] = limpio;
+    });
+    if (!Object.keys(cambios).length) { $('sForm').innerHTML = ''; return; }
+    boton.disabled = true;
+    boton.textContent = 'Guardando…';
+    try {
+      pintarSaldos(await llamar('guardarSaldos', cambios));
+      mensaje('Saldos guardados. Desde ahora te voy restando los gastos de cada cuenta.', 'ok');
+    } catch (err) {
+      boton.disabled = false;
+      boton.textContent = 'Guardar saldos';
+      mensaje(textoError(err), 'error');
+    }
+  };
+
   // ── Modo viaje ──
 
   let viajeResumen = null;   // r.viaje del último resumen: { activo, terminados }
@@ -728,10 +897,11 @@
   function pintarViajeResumen(v) {
     viajeResumen = v || null;
     const activo = v && v.activo;
-    $('pildoraViaje').innerHTML = activo
+    const pildora = activo
       ? '<div class="pildora-viaje">✈️ Modo viaje: ' + escapar(activo.nombre) + ' · lo que compres desde el ' +
         escapar(activo.desde.slice(0, 5)) + ' cuenta en el viaje</div>'
       : '';
+    document.querySelectorAll('.pildora-slot').forEach(x => { x.innerHTML = pildora; });
     if (!v) { $('rViaje').innerHTML = ''; return; }
     $('rViaje').innerHTML = activo
       ? '<div class="tarjeta viaje-tarjeta"><div class="fila-cat"><strong>✈️ Viaje: ' + escapar(activo.nombre) + '</strong>' +
@@ -1239,7 +1409,7 @@
       mostrar('manual');
       $('mValor').focus();
     } catch (e) {
-      mostrar('inicio');
+      volverAlResumen();
       mensaje(textoError(e), 'error');
     }
   }
@@ -1268,7 +1438,7 @@
     mostrar('cargando', 'Guardando en tu tablero…');
     try {
       const r = await llamar('registrarGastoManual', datos);
-      mostrar('inicio');
+      await volverAlResumen(true);
       let texto = 'Listo: guardé ' + pesos(r.total) + ' en ' + datos.concepto + '.';
       if (r.periodoRappi) texto += ' Pagado con RappiPay: tu hoja lo cuenta en el periodo ' + r.periodoRappi + '.';
       mensaje(texto + (r.aviso ? ' ' + r.aviso : ''), r.aviso ? 'aviso' : 'ok');
@@ -1277,13 +1447,12 @@
       mensaje(textoError(e), 'error');
     }
   };
-  $('mCancelar').onclick = () => { mensaje(''); mostrar('inicio'); };
-  $('mAbrir').onclick = abrirManual;
+  $('mCancelar').onclick = () => { mensaje(''); volverAlResumen(); };
 
-  // ── Pegar o arrastrar una captura (solo en la pantalla de Escanear) ──
+  // ── Pegar (Ctrl+V) o arrastrar una captura: en el computador, desde el Resumen, Conceptos o Ajustes ──
 
   const esDocumento = tipo => /^image\//.test(tipo) || tipo === 'application/pdf';
-  const enInicio = () => !$('inicio').classList.contains('oculto');
+  const enInicio = () => ['resumen', 'conceptos', 'inicio', 'viaje'].some(id => !$(id).classList.contains('oculto'));
 
   // Ctrl+V: funciona sin permisos porque lo pides tú con el teclado.
   document.addEventListener('paste', e => {
@@ -1293,23 +1462,6 @@
     e.preventDefault();
     procesarArchivo(item.getAsFile());
   });
-
-  // El botón lee el portapapeles; si el navegador no lo permite dentro de la app, se usa Ctrl+V.
-  $('pegar').onclick = async () => {
-    try {
-      if (!navigator.clipboard || !navigator.clipboard.read) throw new Error('sin acceso');
-      for (const item of await navigator.clipboard.read()) {
-        const tipo = item.types.find(esDocumento);
-        if (tipo) {
-          const blob = await item.getType(tipo);
-          return procesarArchivo(new File([blob], 'captura.' + (tipo.split('/')[1] || 'png'), { type: tipo }));
-        }
-      }
-      mensaje('No hay una imagen en el portapapeles. Copia la captura (por ejemplo con Win+Shift+S) y vuelve a intentarlo.', 'aviso');
-    } catch (e) {
-      mensaje('El navegador no deja leer el portapapeles desde aquí. Presiona Ctrl+V en esta pantalla para pegar la captura.', 'aviso');
-    }
-  };
 
   document.addEventListener('dragover', e => { if (enInicio()) e.preventDefault(); });
   document.addEventListener('drop', e => {
@@ -1379,7 +1531,7 @@
     }
     $('cProbar').disabled = false;
   };
-  $('cListo').onclick = () => { mensaje(''); mostrar('inicio'); cargarModelos(false); };
+  $('cListo').onclick = () => { mensaje(''); volverAlResumen(true); cargarModelos(false); };
   $('cCopiar').onclick = async () => {
     try {
       await navigator.clipboard.writeText($('cEnlaceTexto').value);
@@ -1393,15 +1545,16 @@
 
   /** Lo que llega desde el menú Compartir: el service worker lo guarda y abre la app con ?compartido=1. */
   async function abrirCompartido() {
-    if (!/[?&]compartido=1/.test(location.search) || !('caches' in window)) return;
+    if (!/[?&]compartido=1/.test(location.search) || !('caches' in window)) return false;
     history.replaceState(null, '', location.pathname);
     const cache = await caches.open('compartidos');
     const guardado = await cache.match('compartido');
-    if (!guardado) return mensaje('No llegó el archivo compartido. Intenta compartirlo de nuevo.', 'aviso');
+    if (!guardado) { mensaje('No llegó el archivo compartido. Intenta compartirlo de nuevo.', 'aviso'); return false; }
     await cache.delete('compartido');
     const blob = await guardado.blob();
     const nombre = decodeURIComponent(guardado.headers.get('X-Nombre') || 'compartido');
     await procesarArchivo(new File([blob], nombre, { type: blob.type || guardado.headers.get('Content-Type') || '' }));
+    return true;
   }
 
   async function iniciar() {
@@ -1413,7 +1566,7 @@
       if (llegoPorEnlace) mensaje('Conectado ✔ Esta app ya está unida a tu hoja.', 'ok');
     }
     cargarModelos(false);
-    await abrirCompartido();
+    if (!(await abrirCompartido())) await cargarResumen();
   }
   iniciar();
 </script>

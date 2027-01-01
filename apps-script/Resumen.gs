@@ -95,6 +95,7 @@ function resumenPresupuesto(periodo) {
     ultimos: ultimosRegistrados_(todos, gastos, rango.clave, hoy),
     pagosFijos: pagosFijos_(libro, catalogo, todos, rango, hoy, enCurso),
     viaje: viajeSeguro_(libro, todos),
+    saldos: saldosSeguros_(libro, todos),
     url: libro.getUrl() + '#gid=' + hoja.getSheetId(),
   };
 }

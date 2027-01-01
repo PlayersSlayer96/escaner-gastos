@@ -81,6 +81,8 @@ const CONFIGURACION_INICIAL = [
   ['Cuentas propias (separadas por coma)', 'Bancolombia, Nequi, RappiPay, Dale', '@'],
   // Tus celulares, llaves Bre-B y números de cuenta. Se llenan en la hoja, no aquí: el repositorio es público.
   ['Destinos propios (separados por coma)', '', '@'],
+  // Últimos 4 dígitos de tus tarjetas y su medio de pago, p. ej. "1234=RappiPay, 5678=Dale". También en la hoja.
+  ['Tarjetas (últimos 4 dígitos = medio de pago)', '', '@'],
   ['Días de tolerancia para duplicados', 3, '0'],
 ];
 

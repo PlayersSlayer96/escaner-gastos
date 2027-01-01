@@ -602,6 +602,7 @@ function instrucciones_(catalogo) {
     ' "entidad": "nombre del comercio (factura) o del banco (extracto o tarjeta)",',
     ' "fecha": "AAAA-MM-DD de la factura, vacío en extractos",',
     ' "medio_de_pago": "efectivo, tarjeta débito, tarjeta crédito, Dale, Nequi... o vacío",',
+    ' "tarjeta": "últimos 4 dígitos de la tarjeta con que se pagó si aparecen (ej. ************1234 → 1234), o vacío",',
     ' "total": número total pagado de la factura o del pedido (0 en extractos),',
     ' "ajustes": [{"descripcion": "texto", "valor": número}] solo en compra en línea,',
     ' "cuotas": número, solo en compra en línea,',
@@ -709,6 +710,13 @@ function armarPropuesta_(lectura, catalogo, existentes) {
   }
 
   let medioPago = esFactura ? String(lectura.medio_de_pago || '') : fuente.replace('Extracto ', '');
+  // Pagada con una de tus tarjetas (ajuste "Tarjetas"): sus últimos 4 dígitos dicen cuál es.
+  const porTarjeta = esFactura ? medioPorTarjeta_(String(lectura.tarjeta || '') + ' ' + medioPago, catalogo) : null;
+  if (porTarjeta) {
+    medioPago = porTarjeta.medio;
+    avisos.push('Pagada con la tarjeta terminada en ' + porTarjeta.digitos + ': la registro como ' +
+      etiquetaMedio_(porTarjeta.medio) + '.');
+  }
   if (esTarjeta) {
     medioPago = tarjetaRappi ? 'RappiPay' : 'Tarjeta de crédito ' + medioPago;
     if (!tarjetaRappi && !fechaPago) avisos.push('No encontré la fecha límite de pago: usé la fecha de cada compra. Revisa las fechas.');
@@ -1120,6 +1128,30 @@ function destinoEsPropio_(texto, catalogo) {
     return enmascarados.some(function (n) { return n.slice(-4) === ultimos4; }) ||
       sueltos.some(function (n) { return n.length >= 4 && n.length <= 6 && n.slice(-4) === ultimos4; });
   });
+}
+
+/**
+ * Tus tarjetas, del ajuste "Tarjetas (últimos 4 dígitos = medio de pago)": "1234=RappiPay, 5678=Dale".
+ * Busca en el texto un número de tarjeta (enmascarado o no) cuyos últimos 4 dígitos sean los de una tarjeta tuya.
+ * @return {{medio: string, digitos: string}|null}
+ */
+function medioPorTarjeta_(texto, catalogo) {
+  const tarjetas = {};
+  String(ajuste_(catalogo, 'Tarjetas (últimos 4 dígitos = medio de pago)', '')).split(/[,;\n]/).forEach(function (par) {
+    const m = par.match(/(\d{4})\s*[=:→-]+\s*(.+)/);
+    if (m && m[2].trim()) tarjetas[m[1]] = medioPagoParaHoja_(m[2]);
+  });
+  const numeros = String(texto || '').match(/\d{4,}/g) || [];
+  for (let i = 0; i < numeros.length; i++) {
+    const ultimos = numeros[i].slice(-4);
+    if (tarjetas[ultimos]) return { medio: tarjetas[ultimos], digitos: ultimos };
+  }
+  return null;
+}
+
+/** El nombre con que la app muestra cada medio de pago. */
+function etiquetaMedio_(medio) {
+  return { Dale: 'Dale!', RappiPay: 'RappiPay (tarjeta de crédito)', RappiCuenta: 'RappiCuenta (tarjeta débito)' }[medio] || medio;
 }
 
 function fuenteExtracto_(entidad) {

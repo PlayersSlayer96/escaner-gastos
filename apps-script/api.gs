@@ -27,6 +27,7 @@ const ACCIONES_API = {
   terminarViaje: terminarViaje,
   resumenViaje: resumenViaje,
   cambiarGastoDeViaje: cambiarGastoDeViaje,
+  guardarSaldos: guardarSaldos,
 };
 
 /**
