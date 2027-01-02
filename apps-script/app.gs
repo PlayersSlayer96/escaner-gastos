@@ -150,6 +150,9 @@ function medioPagoParaHoja_(medioPago) {
  */
 function fechaPresupuestoRappi_(fechaCompra) {
   const compra = aFecha_(fechaCompra);
+  // Con la tabla "Cortes RappiCard": la fecha de pago del extracto de esa compra.
+  const segunCorte = fechaDePagoRappi_(compra);
+  if (segunCorte) return segunCorte;
   const cierre = new Date(compra.getFullYear(), compra.getMonth() + (compra.getDate() >= 21 ? 1 : 0), 20);
   return Utilities.formatDate(cierre, zona_(), 'yyyy-MM-dd');
 }

@@ -787,83 +787,204 @@
   const conSigno = v => (v < 0 ? '−' : '') + pesos(Math.abs(v));
   let saldos = null;
 
-  /** Dona: cada cuenta con saldo positivo es una porción, con 2 px de separación; el total va en el centro. */
-  function dona(cuentas, total) {
+  const ROJO_TARJETA = '#ec4647';
+
+  /**
+   * Dona: cada cuenta con saldo positivo es una porción, con 2 px de separación. El arco rojo de afuera es la
+   * parte de tu plata que ya está comprometida con la RappiCard; en el centro, lo que te queda libre.
+   */
+  function dona(cuentas, total, porPagar) {
     const positivas = cuentas.filter(c => c.actual > 0);
     const suma = positivas.reduce((t, c) => t + c.actual, 0);
-    const r = 62, C = 2 * Math.PI * r, separacion = positivas.length > 1 ? 2 : 0;
+    const r = 60, C = 2 * Math.PI * r, separacion = positivas.length > 1 ? 2 : 0;
     let recorrido = 0;
     const porciones = positivas.map(c => {
       const largo = c.actual / suma * C;
-      const arco = '<circle cx="80" cy="80" r="' + r + '" fill="none" stroke="' + COLOR_CUENTA[c.cuenta] + '" stroke-width="22"' +
+      const arco = '<circle cx="86" cy="86" r="' + r + '" fill="none" stroke="' + COLOR_CUENTA[c.cuenta] + '" stroke-width="22"' +
         ' stroke-dasharray="' + Math.max(largo - separacion, 0.5).toFixed(2) + ' ' + C.toFixed(2) + '"' +
-        ' stroke-dashoffset="' + (-recorrido).toFixed(2) + '" transform="rotate(-90 80 80)">' +
+        ' stroke-dashoffset="' + (-recorrido).toFixed(2) + '" transform="rotate(-90 86 86)">' +
         '<title>' + escapar(c.etiqueta + ': ' + pesos(c.actual) + ' (' + Math.round(c.actual / suma * 100) + '%)') + '</title></circle>';
       recorrido += largo;
       return arco;
     }).join('');
-    return '<svg viewBox="0 0 160 160" width="170" height="170" role="img" aria-label="' +
-      escapar('Tu dinero por cuenta: ' + positivas.map(c => c.etiqueta + ' ' + pesos(c.actual)).join(', ')) + '">' +
-      (porciones || '<circle cx="80" cy="80" r="' + r + '" fill="none" stroke="#dde3ea" stroke-width="22"/>') +
-      '<text x="80" y="76" text-anchor="middle" font-size="11" fill="#66727f">Tienes</text>' +
-      '<text x="80" y="95" text-anchor="middle" font-size="' + (Math.abs(total) >= 1e8 ? 15 : 17) + '" font-weight="700" fill="#1d2733">' +
-      escapar(conSigno(total)) + '</text></svg>';
+    const r2 = 80, C2 = 2 * Math.PI * r2;
+    const parte = suma > 0 ? Math.min(porPagar / suma, 1) : 0;
+    const arcoTarjeta = porPagar > 0 && suma > 0
+      ? '<circle cx="86" cy="86" r="' + r2 + '" fill="none" stroke="#f1d4d4" stroke-width="5"/>' +
+        '<circle cx="86" cy="86" r="' + r2 + '" fill="none" stroke="' + ROJO_TARJETA + '" stroke-width="5" stroke-linecap="round"' +
+        ' stroke-dasharray="' + Math.max(parte * C2, 1).toFixed(2) + ' ' + C2.toFixed(2) + '" transform="rotate(-90 86 86)">' +
+        '<title>' + escapar('Para la RappiCard: ' + pesos(porPagar) + ' (' + Math.round(parte * 100) + '% de tu plata)') + '</title></circle>'
+      : '';
+    const libre = total - (porPagar || 0);
+    const centro = porPagar > 0
+      ? '<text x="86" y="74" text-anchor="middle" font-size="11" fill="#66727f">Libre</text>' +
+        '<text x="86" y="93" text-anchor="middle" font-size="' + (Math.abs(libre) >= 1e8 ? 14 : 16) + '" font-weight="700" fill="' + (libre < 0 ? '#b3261e' : '#1d2733') + '">' +
+        escapar(conSigno(libre)) + '</text>' +
+        '<text x="86" y="109" text-anchor="middle" font-size="10" fill="#66727f">de ' + escapar(pesos(total)) + '</text>'
+      : '<text x="86" y="82" text-anchor="middle" font-size="11" fill="#66727f">Tienes</text>' +
+        '<text x="86" y="101" text-anchor="middle" font-size="' + (Math.abs(total) >= 1e8 ? 15 : 17) + '" font-weight="700" fill="#1d2733">' +
+        escapar(conSigno(total)) + '</text>';
+    return '<svg viewBox="0 0 172 172" width="184" height="184" role="img" aria-label="' +
+      escapar('Tu dinero por cuenta: ' + positivas.map(c => c.etiqueta + ' ' + pesos(c.actual)).join(', ') +
+        (porPagar > 0 ? '. Para la RappiCard: ' + pesos(porPagar) + '. Libre: ' + conSigno(libre) : '')) + '">' +
+      (porciones || '<circle cx="86" cy="86" r="' + r + '" fill="none" stroke="#dde3ea" stroke-width="22"/>') + arcoTarjeta + centro + '</svg>';
   }
+
+  const fechaCorta = f => f.slice(0, 5);
+  const enDias = n => n === 0 ? 'hoy' : n === 1 ? 'mañana' : n > 1 ? 'en ' + n + ' días' : 'hace ' + (-n) + (n === -1 ? ' día' : ' días');
+
+  /** El bloque de la RappiCard: lo que hay que pagar y lo que va corriendo, con sus fechas. */
+  function bloqueTarjeta(t) {
+    if (!t) {
+      return '<div class="linea" style="border-top:2px solid var(--borde);display:block"><div class="fila-cat"><span>💳 RappiCard</span>' +
+        '<button class="mini" data-tarjeta="nuevo">Configurar cortes</button></div>' +
+        '<div class="nota">Escribe el corte y la fecha de pago del extracto que estás pagando y te muestro cuánto debes y cuánto te queda libre.</div></div>';
+    }
+    const filas = t.pendientes.map(c => {
+      const porPagar = c.estado === 'por pagar';
+      const titulo = porPagar
+        ? 'Extracto corte ' + fechaCorta(c.corte) + ' · pagar ' + (c.estimado ? '≈ ' : 'antes del ') + fechaCorta(c.pago) + ' (' + enDias(c.diasParaPagar) + ')'
+        : 'Corte actual ' + fechaCorta(c.desde) + ' → ' + fechaCorta(c.corte) + ' · pago ' + (c.estimado ? '≈ ' + fechaCorta(c.pago) + ' (estimado)' : fechaCorta(c.pago));
+      const detalle = c.manual ? 'valor que escribiste (tus compras suman ' + pesos(c.suma) + ')' : c.compras + (c.compras === 1 ? ' compra registrada' : ' compras registradas');
+      const vencido = porPagar && c.diasParaPagar < 0;
+      return '<div class="linea"><span><span class="cuenta-nombre"><span class="muestra" style="background:' + ROJO_TARJETA + (porPagar ? '' : ';opacity:.45') + '"></span>' +
+        escapar(titulo) + '</span><span class="nota' + (vencido ? ' texto-ambar' : '') + '" style="display:block;margin:2px 0 0 16px">' +
+        escapar((vencido ? '¿Ya la pagaste? · ' : '') + detalle) + '</span>' +
+        '<span style="display:block;margin:4px 0 0 16px">' +
+        (porPagar ? '<button class="mini" style="margin-left:0" data-tarjeta="pagar" data-fila="' + c.fila + '">Ya pagué</button>' : '') +
+        '<button class="mini"' + (porPagar ? '' : ' style="margin-left:0"') + ' data-tarjeta="editar" data-fila="' + c.fila + '">✎ Fechas o valor</button></span></span>' +
+        '<span>' + escapar(pesos(c.valor)) + '</span></div>';
+    }).join('');
+    const sinCorte = t.sinCorte.valor
+      ? '<div class="linea"><span>Compras después del último corte <span class="nota" style="margin:0">(' + t.sinCorte.compras + ')</span></span><span>' + pesos(t.sinCorte.valor) + '</span></div>'
+      : '';
+    const falta = t.necesitaCorte
+      ? '<div class="nota texto-ambar">Ya pasó el último corte. Agrega el siguiente para que tus compras cuenten en el periodo correcto.</div>'
+      : '';
+    const ultimo = t.ultimoPagado
+      ? '<div class="nota">Último pago: ' + pesos(t.ultimoPagado.valorPagado) + ' el ' + fechaCorta(t.ultimoPagado.pagadoEl) +
+        (t.ultimoPagado.pagadoDesde ? ' desde ' + escapar(etiquetaCuenta(t.ultimoPagado.pagadoDesde)) : '') + '</div>'
+      : '';
+    return '<div class="linea" style="border-top:2px solid var(--borde)"><strong>💳 RappiCard por pagar</strong><strong>' + escapar(pesos(t.porPagar)) + '</strong></div>' +
+      filas + sinCorte + falta + ultimo +
+      '<button class="mini" style="margin:6px 0 0" data-tarjeta="nuevo">＋ Agregar el siguiente corte</button>';
+  }
+
+  const etiquetaCuenta = c => ({ Dale: 'Dale!' })[c] || c;
 
   function pintarSaldos(s) {
     saldos = s || null;
     if (!s) { $('rSaldos').innerHTML = ''; return; }
+    const t = s.tarjeta || null;
+    const porPagar = t ? t.porPagar : 0;
+    let arriba;
     if (!s.configurado) {
-      $('rSaldos').innerHTML = '<div class="tarjeta"><div class="fila-cat"><strong>💰 Tu dinero hoy</strong></div>' +
-        '<div class="nota">Escribe una vez cuánto tienes en cada cuenta y la app te va restando los gastos que registres. ' +
+      arriba = '<div class="nota">Escribe una vez cuánto tienes en cada cuenta y la app te va restando los gastos que registres. ' +
         'Verás en un gráfico dónde está tu plata.</div>' +
-        '<button class="boton secundario" style="margin:10px 0 0;padding:10px;font-size:15px" data-saldos="editar">Escribir mis saldos</button>' +
-        '<div id="sForm"></div></div>';
-      return;
+        '<button class="boton secundario" style="margin:10px 0 0;padding:10px;font-size:15px" data-saldos="editar">Escribir mis saldos</button>';
+    } else {
+      const dinero = s.cuentas.filter(c => c.tipo === 'Dinero');
+      const suma = dinero.filter(c => c.actual > 0).reduce((tt, c) => tt + c.actual, 0);
+      arriba = '<div class="saldos-grafico">' + dona(dinero.filter(c => c.configurada), s.total, porPagar) + '</div>' +
+        dinero.map(c => {
+          if (!c.configurada) {
+            return '<div class="linea"><span class="cuenta-nombre"><span class="muestra" style="background:' + COLOR_CUENTA[c.cuenta] + ';opacity:.35"></span>' +
+              escapar(c.etiqueta) + '</span><span class="nota" style="margin:0">sin saldo</span></div>';
+          }
+          const detalle = [];
+          if (c.gastos) detalle.push('−' + pesos(c.gastado) + ' en ' + c.gastos + (c.gastos === 1 ? ' gasto' : ' gastos') + ' desde el ' + fechaCorta(c.actualizado));
+          const viejo = c.dias >= 7;
+          if (viejo) detalle.push('actualizado hace ' + c.dias + ' días');
+          return '<div class="linea"><span><span class="cuenta-nombre"><span class="muestra" style="background:' + COLOR_CUENTA[c.cuenta] + '"></span>' +
+            escapar(c.etiqueta) + (c.actual > 0 && suma ? ' <span class="nota" style="margin:0 0 0 6px">' + (Math.round(c.actual / suma * 100) || '<1') + '%</span>' : '') + '</span>' +
+            (detalle.length ? '<span class="nota' + (viejo ? ' texto-ambar' : '') + '" style="display:block;margin:2px 0 0 16px">' + escapar(detalle.join(' · ')) + '</span>' : '') +
+            '</span><span' + (c.actual < 0 ? ' class="texto-rojo-suave"' : '') + '>' + escapar(conSigno(c.actual)) + '</span></div>';
+        }).join('');
     }
-    const dinero = s.cuentas.filter(c => c.tipo === 'Dinero');
-    const suma = dinero.filter(c => c.actual > 0).reduce((t, c) => t + c.actual, 0);
-    const filas = dinero.map(c => {
-      if (!c.configurada) {
-        return '<div class="linea"><span class="cuenta-nombre"><span class="muestra" style="background:' + COLOR_CUENTA[c.cuenta] + ';opacity:.35"></span>' +
-          escapar(c.etiqueta) + '</span><span class="nota" style="margin:0">sin saldo</span></div>';
-      }
-      const detalle = [];
-      if (c.gastos) detalle.push('−' + pesos(c.gastado) + ' en ' + c.gastos + (c.gastos === 1 ? ' gasto' : ' gastos') + ' desde el ' + c.actualizado.slice(0, 5));
-      const viejo = c.dias >= 7;
-      if (viejo) detalle.push('actualizado hace ' + c.dias + ' días');
-      return '<div class="linea"><span><span class="cuenta-nombre"><span class="muestra" style="background:' + COLOR_CUENTA[c.cuenta] + '"></span>' +
-        escapar(c.etiqueta) + (c.actual > 0 && suma ? ' <span class="nota" style="margin:0 0 0 6px">' + Math.round(c.actual / suma * 100) + '%</span>' : '') + '</span>' +
-        (detalle.length ? '<span class="nota' + (viejo ? ' texto-ambar' : '') + '" style="display:block;margin:2px 0 0 16px">' + escapar(detalle.join(' · ')) + '</span>' : '') +
-        '</span><span' + (c.actual < 0 ? ' class="texto-rojo-suave"' : '') + '>' + escapar(conSigno(c.actual)) + '</span></div>';
-    }).join('');
-    const rappi = s.cuentas.find(c => c.tipo === 'Deuda');
-    const deuda = rappi && rappi.configurada
-      ? '<div class="linea" style="border-top:2px solid var(--borde)"><span>💳 RappiPay por pagar' +
-        (rappi.gastos ? '<span class="nota" style="display:block;margin:2px 0 0">+' + pesos(rappi.gastado) + ' en compras desde el ' + rappi.actualizado.slice(0, 5) + '</span>' : '') +
-        '</span><strong>' + escapar(pesos(rappi.actual)) + '</strong></div>'
-      : '';
     $('rSaldos').innerHTML = '<div class="tarjeta"><div class="fila-cat"><strong>💰 Tu dinero hoy</strong>' +
-      '<button class="mini" data-saldos="editar">Actualizar saldos</button></div>' +
-      '<div class="saldos-grafico">' + dona(dinero.filter(c => c.configurada), s.total) + '</div>' + filas + deuda +
-      '<div class="nota">La app resta los gastos que registras. La nómina que entra o la plata que mueves entre cuentas no la ve: ' +
-      'en esos casos toca "Actualizar saldos".</div><div id="sForm"></div></div>';
+      (s.configurado ? '<button class="mini" data-saldos="editar">Actualizar saldos</button>' : '') + '</div>' +
+      arriba + '<div id="sForm"></div>' + bloqueTarjeta(t) + '<div id="tForm"></div>' +
+      (s.configurado ? '<div class="nota">La app resta los gastos que registras. La nómina que entra o la plata que mueves entre cuentas no la ve: ' +
+        'en esos casos toca "Actualizar saldos".</div>' : '') + '</div>';
   }
 
   function formularioSaldos() {
     const campo = c => {
       const valor = c.configurada ? String(c.actual) : '';
-      const nombre = c.tipo === 'Deuda' ? 'RappiPay: ¿cuánto debes hoy?' : c.etiqueta;
-      return '<div><label for="s_' + c.cuenta + '">' + escapar(nombre) + '</label><input id="s_' + c.cuenta + '" data-cuenta="' + c.cuenta +
+      return '<div><label for="s_' + c.cuenta + '">' + escapar(c.etiqueta) + '</label><input id="s_' + c.cuenta + '" data-cuenta="' + c.cuenta +
         '" data-antes="' + valor + '" inputmode="numeric" placeholder="0" value="' + valor + '"></div>';
     };
+    $('tForm').innerHTML = '';
     $('sForm').innerHTML = '<div class="viaje-form"><div class="nota">Escribe lo que ves hoy en cada app. Las que no cambies siguen igual.</div>' +
-      '<div class="dos">' + saldos.cuentas.map(campo).join('') + '</div>' +
+      '<div class="dos">' + saldos.cuentas.filter(c => c.tipo === 'Dinero').map(campo).join('') + '</div>' +
       '<div class="dos" style="margin-top:10px"><button class="boton primario" data-saldos="guardar">Guardar saldos</button>' +
       '<button class="boton secundario" data-saldos="cerrar">Cancelar</button></div></div>';
   }
 
+  /** Formulario de un corte (fila) o del siguiente (sin fila). */
+  function formularioCorte(fila) {
+    const t = saldos.tarjeta;
+    const c = fila && t ? t.pendientes.find(x => x.fila === fila) : null;
+    const primero = !t;
+    const corte = c ? c.corteISO : (t && t.propuesta) || '';
+    $('sForm').innerHTML = '';
+    $('tForm').innerHTML = '<div class="viaje-form">' +
+      (primero ? '<div class="nota">Empieza por el extracto que estás pagando ahora: su fecha de corte y su fecha límite de pago.</div>'
+        : c ? '' : '<div class="nota">El siguiente extracto empieza el día después del último corte.</div>') +
+      '<div class="dos"><div><label for="tCorte">Fecha de corte</label><input id="tCorte" type="date" value="' + corte + '"></div>' +
+      '<div><label for="tPago">Fecha de pago</label><input id="tPago" type="date" value="' + (c && !c.estimado ? c.pagoISO : '') + '"></div></div>' +
+      '<div class="nota">¿No sabes la fecha de pago? Déjala vacía y la calculo' + (c && c.estimado ? ' (hoy la estimo en el ' + fechaCorta(c.pago) + ')' : '') + '.</div>' +
+      (c && c.estado === 'por pagar' ? '<label for="tValor">Valor a pagar según Rappi (opcional)</label><input id="tValor" inputmode="numeric" placeholder="' +
+        escapar(String(c.suma)) + '" value="' + (c.manual ? c.valor : '') + '"><div class="nota">Vacío: sumo tus compras registradas con RappiPay.</div>' : '') +
+      '<div class="dos" style="margin-top:10px"><button class="boton primario" data-tarjeta="guardar" data-fila="' + (c ? c.fila : '') + '">Guardar corte</button>' +
+      '<button class="boton secundario" data-tarjeta="cerrar">Cancelar</button></div></div>';
+  }
+
+  function formularioPago(fila) {
+    const c = saldos.tarjeta.pendientes.find(x => x.fila === fila);
+    const cuentas = saldos.cuentas.filter(x => x.tipo === 'Dinero');
+    $('sForm').innerHTML = '';
+    $('tForm').innerHTML = '<div class="viaje-form"><div class="nota">Pago del extracto con corte ' + fechaCorta(c.corte) + '. Le resto ese valor a la cuenta de donde salió.</div>' +
+      '<div class="dos"><div><label for="tCuenta">¿De qué cuenta salió?</label><select id="tCuenta"><option value="">Elige la cuenta…</option>' +
+      cuentas.map(x => '<option value="' + x.cuenta + '">' + escapar(x.etiqueta) + '</option>').join('') + '</select></div>' +
+      '<div><label for="tPagado">¿Cuánto pagaste?</label><input id="tPagado" inputmode="numeric" value="' + c.valor + '"></div></div>' +
+      '<div class="dos" style="margin-top:10px"><button class="boton primario" data-tarjeta="confirmarPago" data-fila="' + c.fila + '">Registrar pago</button>' +
+      '<button class="boton secundario" data-tarjeta="cerrar">Cancelar</button></div></div>';
+  }
+
+  async function enviarTarjeta(boton, accion, datos, textoOk) {
+    const antes = boton.textContent;
+    boton.disabled = true;
+    boton.textContent = 'Guardando…';
+    try {
+      const r = await llamar(accion, datos);
+      pintarSaldos(r);
+      mensaje(r.aviso || textoOk, r.aviso ? 'aviso' : 'ok');
+    } catch (err) {
+      boton.disabled = false;
+      boton.textContent = antes;
+      mensaje(textoError(err), 'error');
+    }
+  }
+
   $('rSaldos').onclick = async e => {
+    const deTarjeta = e.target.closest('[data-tarjeta]');
+    if (deTarjeta) {
+      const accion = deTarjeta.dataset.tarjeta, fila = Number(deTarjeta.dataset.fila) || null;
+      if (accion === 'nuevo') return formularioCorte(null);
+      if (accion === 'editar') return formularioCorte(fila);
+      if (accion === 'pagar') return formularioPago(fila);
+      if (accion === 'cerrar') { $('tForm').innerHTML = ''; return; }
+      if (accion === 'guardar') {
+        return enviarTarjeta(deTarjeta, 'guardarCorte', { fila: fila || undefined, corte: $('tCorte').value, pago: $('tPago').value,
+          valor: $('tValor') ? $('tValor').value : '' }, 'Corte guardado. Tus compras con RappiPay cuentan en el periodo de su fecha de pago.');
+      }
+      if (accion === 'confirmarPago') {
+        return enviarTarjeta(deTarjeta, 'pagarTarjeta', { fila, cuenta: $('tCuenta').value, valor: $('tPagado').value },
+          'Pago registrado. Se lo resté a ' + etiquetaCuenta($('tCuenta').value) + '.');
+      }
+      return;
+    }
     const boton = e.target.closest('[data-saldos]');
     if (!boton) return;
     const accion = boton.dataset.saldos;

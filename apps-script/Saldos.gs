@@ -76,6 +76,7 @@ function saldosParaResumen_(libro, todos) {
     cuentas: cuentas,
     total: dinero.reduce(function (t, c) { return t + c.actual; }, 0),
     deuda: deuda ? deuda.actual : null,
+    tarjeta: tarjetaSegura_(libro, todos),
   };
 }
 
@@ -105,6 +106,15 @@ function hojaSaldos_(libro) {
       'RappiPay es deuda: sus compras la suben. Cuando entre la nómina o muevas plata entre cuentas, actualiza el saldo en la app.');
   }
   return hoja;
+}
+
+/** Los extractos de la RappiCard; si algo falla, los saldos se muestran sin ellos. */
+function tarjetaSegura_(libro, todos) {
+  try {
+    return tarjetaParaResumen_(libro, todos);
+  } catch (e) {
+    return null;
+  }
 }
 
 /** El Resumen sigue aunque los saldos fallen. */

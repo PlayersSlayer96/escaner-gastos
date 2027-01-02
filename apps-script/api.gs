@@ -28,6 +28,8 @@ const ACCIONES_API = {
   resumenViaje: resumenViaje,
   cambiarGastoDeViaje: cambiarGastoDeViaje,
   guardarSaldos: guardarSaldos,
+  guardarCorte: guardarCorte,
+  pagarTarjeta: pagarTarjeta,
 };
 
 /**
